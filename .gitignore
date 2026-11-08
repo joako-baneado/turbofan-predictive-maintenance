@@ -1,0 +1,45 @@
+# Python bytecode & cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Jupyter / IPython
+.ipynb_checkpoints
+*-checkpoint.ipynb
+
+# Environments
+.env
+.venv/
+env/
+venv/
+ENV/
+env.bak/
+venv.bak/
+
+# Datasets and large raw files (Downloadable via download_cmapss.py)
+data/raw/*
+!data/raw/.gitkeep
+data/processed/*.npy
+data/processed/*.parquet
+
+# Model weights and heavy checkpoints (>25MB)
+models/*.pt
+models/*.pth
+models/*.onnx
+!models/.gitkeep
+
+# IDEs & OS
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Streamlit run cache
+.streamlit/
