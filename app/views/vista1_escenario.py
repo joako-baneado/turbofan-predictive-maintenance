@@ -8,7 +8,10 @@ import numpy as np
 import plotly.graph_objects as go
 import streamlit as st
 
-from app.components.cards import render_header, render_health_semaphore, render_metric_card
+try:
+    from app.components.cards import render_header, render_health_semaphore, render_metric_card
+except (ModuleNotFoundError, ImportError):
+    from components.cards import render_header, render_health_semaphore, render_metric_card
 
 
 def render_vista_escenario():

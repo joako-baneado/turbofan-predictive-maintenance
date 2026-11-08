@@ -4,13 +4,23 @@ Presenta el ranking horizontal de las 10 turbinas con mayor riesgo inminente de 
 contrastadas contra la distribución histórica global de vidas útiles del dataset C-MAPSS.
 """
 
+import sys
+from pathlib import Path
 import numpy as np
 import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from app.components.cards import render_header, render_metric_card
+# Ensure project root is on sys.path
+ROOT_DIR = Path(__file__).resolve().parent.parent.parent
+if str(ROOT_DIR) not in sys.path:
+    sys.path.insert(0, str(ROOT_DIR))
+
+try:
+    from app.components.cards import render_header, render_metric_card
+except (ModuleNotFoundError, ImportError):
+    from components.cards import render_header, render_metric_card
 
 
 def render_vista_priorizacion():

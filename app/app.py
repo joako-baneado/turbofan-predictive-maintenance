@@ -7,16 +7,29 @@ Main interactive entry point orchestrating the 3 views.
 import sys
 from pathlib import Path
 
-# Add project root to path for imports
+# Add project root and app directory to path for robust imports
 ROOT_DIR = Path(__file__).resolve().parent.parent
+APP_DIR = Path(__file__).resolve().parent
+
 if str(ROOT_DIR) not in sys.path:
     sys.path.insert(0, str(ROOT_DIR))
+if str(APP_DIR) not in sys.path:
+    sys.path.insert(0, str(APP_DIR))
+
+# Ensure 'app' module does not shadow the 'app' package
+if "app" in sys.modules and not hasattr(sys.modules["app"], "__path__"):
+    del sys.modules["app"]
 
 import streamlit as st
 
-from app.views.vista1_escenario import render_vista_escenario
-from app.views.vista2_flota import render_vista_flota
-from app.views.vista3_priorizacion import render_vista_priorizacion
+try:
+    from app.views.vista1_escenario import render_vista_escenario
+    from app.views.vista2_flota import render_vista_flota
+    from app.views.vista3_priorizacion import render_vista_priorizacion
+except (ModuleNotFoundError, ImportError):
+    from views.vista1_escenario import render_vista_escenario
+    from views.vista2_flota import render_vista_flota
+    from views.vista3_priorizacion import render_vista_priorizacion
 
 
 def main():
