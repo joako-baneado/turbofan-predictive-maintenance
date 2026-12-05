@@ -6,6 +6,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
 [![Tests: Pytest](https://img.shields.io/badge/tests-27%20passed-brightgreen.svg)](https://docs.pytest.org/)
+[![Live Demo](https://img.shields.io/badge/Streamlit%20Cloud-App%20en%20Vivo-FF4B4B?logo=streamlit&logoColor=white)](https://turbofan-predictive-maintenance-upc.streamlit.app/)
 
 **Curso:** Introducción al Deep Learning (1ACC0227) — Ciclo 2026-20  
 **Institución:** Universidad Peruana de Ciencias Aplicadas (UPC)  
@@ -14,6 +15,7 @@
 **Variante:** Variante A (FD001: 1 Condición Operativa a Nivel del Mar, Falla de Compresor HPC)  
 **Estudiante:** Joaquín Basas  
 **Docente:** Ing. Jairo Pinedo Taquía, M.Sc.  
+**Demo en Vivo (Streamlit Cloud):** https://turbofan-predictive-maintenance-upc.streamlit.app/  
 
 ---
 
@@ -175,6 +177,8 @@ En el experimento empírico registrado en el notebook:
 ---
 
 ## 🖥️ 5. Vistas del Simulador en Streamlit
+
+> **App desplegada en vivo:** https://turbofan-predictive-maintenance-upc.streamlit.app/
 
 | Vista | Funcionalidad Implementada |
 | :--- | :--- |

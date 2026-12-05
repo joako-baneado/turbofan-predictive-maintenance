@@ -51,6 +51,8 @@ def build_notebook():
 - **Docente:** Ing. Jairo Pinedo Taquía, M.Sc.
 - **Ciclo:** 2026-20
 - **Semana de Entrega:** Semana 15
+- **Simulador Desplegado (Streamlit Cloud):** https://turbofan-predictive-maintenance-upc.streamlit.app/
+- **Repositorio GitHub:** https://github.com/joako-baneado/turbofan-predictive-maintenance
 ---
 > **Nota de Evaluación:** Este notebook ha sido estructurado para cumplir estrictamente con los 10 puntos de la rúbrica oficial, incluyendo:
 > 1. Ingeniería de 3 familias de variables con 2 datasets (FD001 y FD002) sin fuga de información (*zero data leakage*).
@@ -1167,7 +1169,7 @@ plt.show()"""
 2. **Robustez ante Falsos Negativos:** Registra un menor puntaje de penalización asimétrica de la NASA (**NASA PHM Score**), garantizando que las predicciones tardías (las más peligrosas para la seguridad aeronáutica) se mantengan bajo control.
 
 ### Integración con el Componente 2 (Simulador Interactivo en Streamlit):
-Los pesos optimizados del modelo seleccionado se serializan a disco para alimentar el tablero interactivo de 3 vistas (`app/app.py`), permitiendo:
+Los pesos optimizados del modelo seleccionado se serializan a disco para alimentar el tablero interactivo de 3 vistas (`app/app.py`), desplegado en vivo en https://turbofan-predictive-maintenance-upc.streamlit.app/, permitiendo:
 - La simulación reactiva de parámetros en la **Vista 1**.
 - La proyección ciclo a ciclo de 20 turbinas y 1,000 corridas Monte Carlo en la **Vista 2**.
 - La priorización del ranking horizontal de turbinas críticas en la **Vista 3**."""
