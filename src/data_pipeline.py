@@ -98,7 +98,7 @@ def train_operational_clustering(
         Fitted KMeans model.
     """
     kmeans = KMeans(n_clusters=n_clusters, random_state=42, n_init=10)
-    kmeans.fit(df_fd002[SETTING_COLS])
+    kmeans.fit(df_fd002[SETTING_COLS].to_numpy(dtype=np.float64))
     return kmeans
 
 
@@ -144,7 +144,9 @@ def build_three_feature_families(
     # Family C: Operating Regime Cluster
     if kmeans_regime is not None:
         cluster_col = "operating_regime_cluster"
-        df_out[cluster_col] = kmeans_regime.predict(df_out[SETTING_COLS])
+        df_out[cluster_col] = kmeans_regime.predict(
+            df_out[SETTING_COLS].to_numpy(dtype=np.float64)
+        )
         family_c.append(cluster_col)
 
     feature_families = {

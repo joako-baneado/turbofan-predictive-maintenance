@@ -73,8 +73,10 @@ class MonteCarloDegradationEngine:
             fail_step = max_proj_steps - 1
 
             for step in range(1, max_proj_steps):
-                decay = rates[sim] * 100.0 + np.random.normal(0, sensor_noise_std * 3.0)
-                decay = max(decay, 0.1)  # irreversible thermodynamic wear
+                decay = rates[sim] * current_health + np.random.normal(
+                    0, sensor_noise_std * 3.0
+                )
+                decay = max(decay, 0.05)  # irreversible thermodynamic wear
                 health -= decay
 
                 if health <= 0.0:

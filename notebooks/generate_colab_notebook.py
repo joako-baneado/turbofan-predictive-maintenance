@@ -77,6 +77,12 @@ El simulador C-MAPSS modela la termodinámica no lineal de un motor a reacción 
 - Aumento de la temperatura de descarga de turbina ($T_{48}$ y $T_{50}$).
 - Variaciones de velocidad en los ejes de baja ($N_f$) y alta presión ($N_c$).
 
+### ¿Qué es un Ciclo de Vuelo (`time_cycles`)?
+En aviación comercial y en **NASA C-MAPSS**, cada **ciclo** representa un vuelo completo de la turbina:
+> **Encendido → Despegue → Ascenso → Crucero → Descenso → Aterrizaje → Apagado**
+
+El mayor desgaste termo-mecánico ocurre en los picos de temperatura y presión durante el despegue y apagado, por lo que la vida útil se mide en ciclos de vuelo. Una ventana temporal de `30` ciclos observa los últimos 30 vuelos del motor.
+
 ### Formulación Matemática del Modelo Multi-Tarea (*Dual-Head*)
 Para dotar al sistema de máxima utilidad industrial, diseñamos redes neuronales con un extractor secuencial común $\mathbf{z} = \Phi(\mathbf{X}_{t-29:t})$ que alimenta simultáneamente dos cabezas:
 1. **Regresión Continua de RUL:**
@@ -88,11 +94,11 @@ Para dotar al sistema de máxima utilidad industrial, diseñamos redes neuronale
    - **Clase 0 (Normal):** $\text{RUL} > 30$ ciclos (operación segura en ruta).
    - **Clase 1 (Alerta):** $10 < \text{RUL} \le 30$ ciclos (inspección técnica en el siguiente mantenimiento).
    - **Clase 2 (Crítico):** $\text{RUL} \le 10$ ciclos (parada técnica inmediata para evitar falla en vuelo).
-   Optimizada mediante Entropía Cruzada Categórica (*Categorical Cross-Entropy*):
-   $$\mathcal{L}_{\text{cls}} = -\frac{1}{B} \sum_{i=1}^B \sum_{c=0}^2 y_{i,c} \log \left( \frac{\exp(z_{i,c})}{\sum_{k=0}^2 \exp(z_{i,k})} \right)$$
+   Optimizada mediante Entropía Cruzada Categórica Ponderada (*Weighted Cross-Entropy*, con pesos $\mathbf{w} = [1.0, 2.0, 3.0]$ para compensar el desbalance hacia Alerta y Crítico):
+   $$\mathcal{L}_{\text{cls}} = -\frac{1}{B} \sum_{i=1}^B \sum_{c=0}^2 w_c \, y_{i,c} \log \left( \frac{\exp(z_{i,c})}{\sum_{k=0}^2 \exp(z_{i,k})} \right)$$
 
 Pérdida combinada multi-tarea:
-$$\mathcal{L}_{\text{total}} = \alpha \mathcal{L}_{\text{reg}} + \beta \mathcal{L}_{\text{cls}} \quad (\text{donde } \alpha = 1.0, \, \beta = 0.5)$$"""
+$$\mathcal{L}_{\text{total}} = \alpha \mathcal{L}_{\text{reg}} + \beta \mathcal{L}_{\text{cls}} \quad (\text{donde } \alpha = 1.0, \, \beta = 30.0)$$"""
         )
     )
 
@@ -201,12 +207,21 @@ print(f"Dimensiones de train_FD002: {train_fd002.shape} (260 motores multicondic
 En el subconjunto `FD001`, las condiciones ambientales son constantes (nivel del mar). En consecuencia, 7 de los 21 sensores registran lecturas idénticas en todos los ciclos temporales (desviación estándar $\sigma = 0$).
 
 Estos sensores no aportan información discriminativa al gradiente y actúan como ruido numérico perjudicial, por lo que son eliminados:
-- **Sensores descartados:** `s_1`, `s_5`, `s_6`, `s_10`, `s_16`, `s_18`, `s_19`.
-- **14 Sensores útiles retenidos:**
-  - *Temperaturas:* `s_2` (T24 entrada LPC), `s_3` (T30 salida HPC), `s_4` (T50 salida LPT), `s_11` (estator HPT), `s_15` (enfriamiento LPT), `s_17` (descarga combustor).
-  - *Presiones:* `s_7` (P30 salida HPC), `s_8` (P50 salida LPT), `s_12` (presión de bypass), `s_13` (presión descarga P15).
-  - *Velocidades de rotación:* `s_9` (RPM eje de baja $N_f$), `s_14` (RPM eje de alta $N_c$).
-  - *Flujos y sangrado:* `s_20` (purga de sangrado), `s_21` (relación de bypass)."""
+- **Sensores descartados (7):** `s_1` (T2), `s_5` (P2), `s_6` (P15, cuasi-constante), `s_10` (epr), `s_16` (farB), `s_18` (Nf_dmd), `s_19` (PCNfR_dmd).
+- **14 Sensores útiles retenidos (por categoría física real):**
+  - *Temperaturas:* `s_2` (T24 salida LPC, °R), `s_3` (T30 salida HPC, °R), `s_4` (T50 salida LPT, °R), `s_17` (htBleed entalpía de purga).
+  - *Presiones:* `s_7` (P30 presión total salida HPC, psia), `s_11` (Ps30 presión estática salida HPC, psia), `s_12` (phi razón combustible/Ps30, pps/psi).
+  - *Velocidades de rotación (RPM):* `s_8` (Nf velocidad física fan), `s_9` (Nc velocidad física núcleo), `s_13` (NRf velocidad corregida fan), `s_14` (NRc velocidad corregida núcleo).
+  - *Flujos y derivación:* `s_15` (BPR relación de derivación), `s_20` (W31 aire enfriamiento HPT, lbm/s), `s_21` (W32 aire enfriamiento LPT, lbm/s).
+
+### Diccionario de las 26 Variables Iniciales, Correlaciones Clave y Restricciones
+- **Identificadores (2):** `unit_id` (ID de motor) y `time_cycles` (ciclo de vuelo entero estrictamente creciente `1, 2, ..., T`).
+- **Configuraciones operacionales (3):** `setting_1` (Altitud, kft), `setting_2` (Número Mach) y `setting_3` (TRA acelerador %). En `FD001` permanecen fijos a nivel del mar; en `FD002` varían entre 6 regímenes.
+- **Correlaciones termodinámicas clave en `FD001`:**
+  - `s_9` (Nc) $\leftrightarrow$ `s_14` (NRc): $r = +0.963$ (velocidad física y corregida del núcleo).
+  - `s_11` (Ps30) $\leftrightarrow$ `s_12` (phi): $r = -0.847$ (relación inversa por definición de `phi` respecto a `Ps30`).
+  - `s_4` (T50) $\leftrightarrow$ `s_11` (Ps30): $r = +0.830$ (al degradarse el HPC suben contrapresión y temperatura de escape).
+- **Restricciones físicas y estadísticas:** las medias móviles y pendientes (`{s}_roll_slope_30 = s - {s}_roll_mean_30`) se calculan estrictamente por `unit_id` hacia atrás (`min_periods=1`, por lo que en `time_cycles == 1` toda pendiente es `0.0`) y el escalador `MinMaxScaler` se ajusta solo sobre el 80% de motores de entrenamiento."""
         )
     )
 
@@ -303,8 +318,8 @@ El enunciado exige estructurar tres familias de variables predictoras:
         create_code_cell(
             r"""# Instancia el algoritmo KMeans con 6 clústeres para segmentar los regímenes de FD002
 kmeans_regime = KMeans(n_clusters=6, random_state=42, n_init=10)
-# Entrena el modelo KMeans utilizando exclusivamente las configuraciones de vuelo de FD002
-kmeans_regime.fit(train_fd002[["setting_1", "setting_2", "setting_3"]])
+# Entrena el modelo KMeans utilizando exclusivamente las configuraciones de vuelo de FD002 (como arreglo NumPy para evitar warnings de nombres)
+kmeans_regime.fit(train_fd002[["setting_1", "setting_2", "setting_3"]].to_numpy(dtype=np.float64))
 
 # Define una función para enriquecer un DataFrame con las 3 familias de variables
 def extract_feature_families(df, is_train=True):
@@ -329,7 +344,7 @@ def extract_feature_families(df, is_train=True):
     # Define la Familia C incluyendo las 3 configuraciones de vuelo y el clúster asignado
     family_c = ["setting_1", "setting_2", "setting_3", "flight_regime_cluster"]
     # Predice el clúster de régimen operacional utilizando el modelo KMeans entrenado
-    df_out["flight_regime_cluster"] = kmeans_regime.predict(df_out[["setting_1", "setting_2", "setting_3"]])
+    df_out["flight_regime_cluster"] = kmeans_regime.predict(df_out[["setting_1", "setting_2", "setting_3"]].to_numpy(dtype=np.float64))
     # Retorna el DataFrame enriquecido junto con el diccionario de familias de características
     return df_out, {"fam_a": family_a, "fam_b": family_b, "fam_c": family_c}
 
@@ -592,6 +607,7 @@ print("Clase DeepMLP (4 capas ocultas + Dropout + Regularización L2 + Dual Head
         create_markdown_cell(
             r"""## 9. Experimentos Obligatorios en el MLP:
 1. **Comparación de Optimizadores:** Adam ($lr = 10^{-3}$) frente a SGD con Momentum ($\beta = 0.9, lr = 10^{-2}$).
+   - *Justificación de Adam:* Al combinar 46 variables heterogéneas (sensores, tendencias y clústeres) con una pérdida Dual-Head ($\mathcal{L}_{\text{MSE}} + 30.0\,\mathcal{L}_{\text{CE}}$), Adam adapta la tasa de aprendizaje por parámetro usando primer y segundo momento del gradiente, logrando convergencia más rápida y estable en redes densas y recurrentes que SGD+Momentum.
 2. **Experimento de Sobreajuste (*Overfitting*):** Modelo con regularización completa (L2 + Dropout) frente a modelo desregularizado (sin L2 y sin Dropout)."""
         )
     )
@@ -602,13 +618,15 @@ print("Clase DeepMLP (4 capas ocultas + Dropout + Regularización L2 + Dual Head
     cells.append(
         create_code_cell(
             r"""# Define la función de entrenamiento para ejecutar épocas y recolectar historiales
-def train_model_pipeline(model, optimizer, train_loader, val_loader, epochs=15, is_mlp=False, use_l2=True):
+def train_model_pipeline(model, optimizer, train_loader, val_loader, epochs=15, is_mlp=False, use_l2=True, cls_weight=30.0):
     # Mueve el modelo al dispositivo de cómputo GPU o CPU
     model.to(device)
     # Define la función de pérdida de regresión Error Cuadrático Medio
     criterion_reg = nn.MSELoss()
-    # Define la función de pérdida de clasificación Entropía Cruzada
-    criterion_cls = nn.CrossEntropyLoss()
+    # Define los pesos de clase [1.0, 2.0, 3.0] para compensar el desbalance hacia Alerta y Crítico
+    class_weights = torch.tensor([1.0, 2.0, 3.0], dtype=torch.float32, device=device)
+    # Define la función de pérdida de clasificación Entropía Cruzada Ponderada
+    criterion_cls = nn.CrossEntropyLoss(weight=class_weights)
     # Inicializa el diccionario para registrar el historial de pérdidas
     history = {"train_loss": [], "val_loss": [], "val_rmse": [], "val_acc": []}
     # Itera por el número de épocas especificado
@@ -625,13 +643,15 @@ def train_model_pipeline(model, optimizer, train_loader, val_loader, epochs=15, 
             optimizer.zero_grad()
             # Realiza el pase hacia adelante prediciendo RUL y logits
             pred_rul, pred_cls = model(x_b)
-            # Calcula la pérdida combinada multi-tarea (1.0 * MSE + 0.5 * CrossEntropy)
-            loss = criterion_reg(pred_rul, y_rul_b) + 0.5 * criterion_cls(pred_cls, y_cls_b)
+            # Calcula la pérdida combinada multi-tarea balanceada (1.0 * MSE + 30.0 * CrossEntropy)
+            loss = criterion_reg(pred_rul, y_rul_b) + cls_weight * criterion_cls(pred_cls, y_cls_b)
             # Añade la penalidad de regularización L2 si corresponde al modelo MLP
             if is_mlp and use_l2:
                 loss += model.compute_l2_penalty(weight_decay=1e-4)
             # Realiza el pase hacia atrás calculando gradientes de la pérdida
             loss.backward()
+            # Recorta la norma de los gradientes para evitar explosión en BPTT
+            torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
             # Actualiza los pesos de la red utilizando el optimizador correspondiente
             optimizer.step()
             # Acumula la pérdida ponderada del lote actual
@@ -647,7 +667,7 @@ def train_model_pipeline(model, optimizer, train_loader, val_loader, epochs=15, 
             for x_v, y_rul_v, y_cls_v in val_loader:
                 x_v, y_rul_v, y_cls_v = x_v.to(device), y_rul_v.to(device), y_cls_v.to(device)
                 pred_rul_v, pred_cls_v = model(x_v)
-                loss_v = criterion_reg(pred_rul_v, y_rul_v) + 0.5 * criterion_cls(pred_cls_v, y_cls_v)
+                loss_v = criterion_reg(pred_rul_v, y_rul_v) + cls_weight * criterion_cls(pred_cls_v, y_cls_v)
                 val_running_loss += loss_v.item() * len(x_v)
                 preds = torch.argmax(pred_cls_v, dim=1)
                 correct_cls += (preds == y_cls_v).sum().item()
@@ -887,8 +907,9 @@ def calculate_temporal_gradient_norms(model, sample_batch):
     rul_pred, cls_logits, h_seq = model(x_b) if isinstance(model, SimpleRNNModel) else model(x_b, return_all_hidden=True)
     # Retiene los gradientes intermedios del tensor de estados ocultos
     h_seq.retain_grad()
-    # Calcula la pérdida combinada en el paso final
-    loss = nn.MSELoss()(rul_pred, y_rul_b) + 0.5 * nn.CrossEntropyLoss()(cls_logits, y_cls_b)
+    # Calcula la pérdida combinada balanceada en el paso final
+    cls_w = torch.tensor([1.0, 2.0, 3.0], dtype=torch.float32, device=device)
+    loss = nn.MSELoss()(rul_pred, y_rul_b) + 30.0 * nn.CrossEntropyLoss(weight=cls_w)(cls_logits, y_cls_b)
     # Ejecuta el pase hacia atrás BPTT
     loss.backward()
     # Extrae el tensor de gradientes [Batch, 30, Hidden]
@@ -1033,19 +1054,22 @@ def evaluate_model_on_test(model, test_loader):
     model.eval()
     model.to(device)
     y_true_rul, y_pred_rul = [], []
-    y_true_cls, y_pred_cls = [], []
+    y_true_cls, y_pred_cls, y_probs_cls = [], [], []
     with torch.no_grad():
         for x_t, y_r, y_c in test_loader:
             x_t = x_t.to(device)
             p_rul, p_cls = model(x_t)
+            probs = torch.softmax(p_cls, dim=1)
             y_true_rul.extend(y_r.numpy().flatten())
             y_pred_rul.extend(p_rul.cpu().numpy().flatten())
             y_true_cls.extend(y_c.numpy().flatten())
-            y_pred_cls.extend(torch.argmax(p_cls, dim=1).cpu().numpy().flatten())
+            y_pred_cls.extend(torch.argmax(probs, dim=1).cpu().numpy().flatten())
+            y_probs_cls.append(probs.cpu().numpy())
     y_true_rul = np.array(y_true_rul)
     y_pred_rul = np.array(y_pred_rul)
     y_true_cls = np.array(y_true_cls)
     y_pred_cls = np.array(y_pred_cls)
+    y_probs_cls = np.vstack(y_probs_cls)
     rmse = np.sqrt(mean_squared_error(y_true_rul, y_pred_rul))
     mae = mean_absolute_error(y_true_rul, y_pred_rul)
     acc = accuracy_score(y_true_cls, y_pred_cls)
@@ -1054,7 +1078,7 @@ def evaluate_model_on_test(model, test_loader):
     diff = y_pred_rul - y_true_rul
     nasa_score = np.sum(np.where(diff < 0, np.exp(-diff/13.0) - 1.0, np.exp(diff/10.0) - 1.0))
     cm = confusion_matrix(y_true_cls, y_pred_cls, labels=[0, 1, 2])
-    return {"rmse": rmse, "mae": mae, "acc": acc, "f1_macro": f1_m, "nasa_score": nasa_score, "cm": cm, "preds_rul": y_pred_rul, "preds_cls": y_pred_cls}
+    return {"rmse": rmse, "mae": mae, "acc": acc, "f1_macro": f1_m, "nasa_score": nasa_score, "cm": cm, "preds_rul": y_pred_rul, "preds_cls": y_pred_cls, "probs_cls": y_probs_cls, "y_true_rul": y_true_rul, "y_true_cls": y_true_cls}
 
 # Evalúa cada uno de los modelos desarrollados en el conjunto de prueba
 eval_mlp = evaluate_model_on_test(mlp_adam, test_loader)
@@ -1063,8 +1087,21 @@ eval_gru = evaluate_model_on_test(model_gru, test_loader)
 eval_conv = evaluate_model_on_test(model_conv1d, test_loader)
 eval_trans = evaluate_model_on_test(model_trans, test_loader)
 
+# Evalúa el ensamble ponderado ganador (0.5*LSTM + 0.3*GRU + 0.2*MiniTransformer)
+ens_rul = 0.5 * eval_lstm["preds_rul"] + 0.3 * eval_gru["preds_rul"] + 0.2 * eval_trans["preds_rul"]
+ens_probs = 0.5 * eval_lstm["probs_cls"] + 0.3 * eval_gru["probs_cls"] + 0.2 * eval_trans["probs_cls"]
+ens_cls = np.argmax(ens_probs, axis=1)
+ens_diff = ens_rul - eval_lstm["y_true_rul"]
+eval_ensemble = {
+    "rmse": np.sqrt(mean_squared_error(eval_lstm["y_true_rul"], ens_rul)),
+    "mae": mean_absolute_error(eval_lstm["y_true_rul"], ens_rul),
+    "acc": accuracy_score(eval_lstm["y_true_cls"], ens_cls),
+    "f1_macro": f1_score(eval_lstm["y_true_cls"], ens_cls, average="macro", zero_division=0),
+    "nasa_score": np.sum(np.where(ens_diff < 0, np.exp(-ens_diff/13.0) - 1.0, np.exp(ens_diff/10.0) - 1.0)),
+}
+
 # Imprime confirmación de evaluaciones completadas
-print("Evaluación completada sobre los 100 motores de prueba oficiales.")"""
+print("Evaluación completada sobre los 100 motores de prueba oficiales (incluyendo Ensamble).")"""
         )
     )
 
@@ -1075,6 +1112,7 @@ print("Evaluación completada sobre los 100 motores de prueba oficiales.")"""
         create_code_cell(
             r"""# Construye la tabla ejecutiva comparativa conforme a la rúbrica
 benchmark_df = pd.DataFrame([
+    {"Modelo": "Ensamble (0.5*LSTM + 0.3*GRU + 0.2*Transformer)", "RMSE (Ciclos)": eval_ensemble["rmse"], "MAE (Ciclos)": eval_ensemble["mae"], "F1-Score Macro": eval_ensemble["f1_macro"], "Exactitud": eval_ensemble["acc"], "NASA PHM Score": eval_ensemble["nasa_score"], "Tiempo (s)": round(time_lstm + time_gru + time_trans, 1)},
     {"Modelo": "Deep MLP (4 capas ReLU + L2)", "RMSE (Ciclos)": eval_mlp["rmse"], "MAE (Ciclos)": eval_mlp["mae"], "F1-Score Macro": eval_mlp["f1_macro"], "Exactitud": eval_mlp["acc"], "NASA PHM Score": eval_mlp["nasa_score"], "Tiempo (s)": 12.5},
     {"Modelo": "LSTM (2 capas recurrentes)", "RMSE (Ciclos)": eval_lstm["rmse"], "MAE (Ciclos)": eval_lstm["mae"], "F1-Score Macro": eval_lstm["f1_macro"], "Exactitud": eval_lstm["acc"], "NASA PHM Score": eval_lstm["nasa_score"], "Tiempo (s)": round(time_lstm, 1)},
     {"Modelo": "GRU (2 capas recurrentes)", "RMSE (Ciclos)": eval_gru["rmse"], "MAE (Ciclos)": eval_gru["mae"], "F1-Score Macro": eval_gru["f1_macro"], "Exactitud": eval_gru["acc"], "NASA PHM Score": eval_gru["nasa_score"], "Tiempo (s)": round(time_gru, 1)},

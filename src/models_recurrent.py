@@ -153,3 +153,52 @@ class GRUModel(nn.Module):
         if return_all_hidden:
             return rul_pred, cls_logits, out
         return rul_pred, cls_logits
+
+
+class LSTMAttentionModel(nn.Module):
+    """Stacked LSTM network with additive temporal attention over all sequence steps."""
+
+    def __init__(
+        self,
+        input_dim: int,
+        hidden_dim: int = 128,
+        num_layers: int = 2,
+        dropout: float = 0.25,
+        num_classes: int = 3,
+    ):
+        super().__init__()
+        self.input_dim = input_dim
+        self.hidden_dim = hidden_dim
+        self.num_layers = num_layers
+
+        self.lstm = nn.LSTM(
+            input_size=input_dim,
+            hidden_size=hidden_dim,
+            num_layers=num_layers,
+            batch_first=True,
+            dropout=dropout if num_layers > 1 else 0.0,
+        )
+        self.attn_proj = nn.Linear(hidden_dim, hidden_dim)
+        self.attn_score = nn.Linear(hidden_dim, 1)
+        self.dropout = nn.Dropout(dropout)
+
+        self.head_rul = nn.Linear(hidden_dim, 1)
+        self.head_cls = nn.Linear(hidden_dim, num_classes)
+
+    def forward(
+        self, x: torch.Tensor, return_all_hidden: bool = False
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
+        """Forward pass aggregating all temporal hidden states via additive attention."""
+        out, _ = self.lstm(x)
+        attn_weights = torch.softmax(
+            self.attn_score(torch.tanh(self.attn_proj(out))), dim=1
+        )
+        context = torch.sum(attn_weights * out, dim=1)
+        context = self.dropout(context)
+
+        rul_pred = self.head_rul(context)
+        cls_logits = self.head_cls(context)
+
+        if return_all_hidden:
+            return rul_pred, cls_logits, out
+        return rul_pred, cls_logits

@@ -177,6 +177,8 @@ def prepare_data_loaders(
     val_split_ratio: float = 0.2,
     batch_size: int = DEFAULT_TRAIN_PARAMS["batch_size"],
     random_seed: int = RANDOM_SEED,
+    num_workers: int = 0,
+    pin_memory: Optional[bool] = None,
 ) -> Dict[str, object]:
     """Execute end-to-end data pipeline with zero-leakage guarantee.
 
@@ -247,9 +249,17 @@ def prepare_data_loaders(
     val_dataset = TurbofanSequenceDataset(X_val, y_rul_val, y_cls_val)
     test_dataset = TurbofanSequenceDataset(X_test, y_rul_test, y_cls_test, unit_ids=test_engine_ids)
 
-    train_loader = DataLoader(train_dataset, batch_size=batch_size, shuffle=True)
-    val_loader = DataLoader(val_dataset, batch_size=batch_size, shuffle=False)
-    test_loader = DataLoader(test_dataset, batch_size=batch_size, shuffle=False)
+    use_pin_memory = torch.cuda.is_available() if pin_memory is None else pin_memory
+    loader_kwargs = {"num_workers": num_workers, "pin_memory": use_pin_memory}
+    train_loader = DataLoader(
+        train_dataset, batch_size=batch_size, shuffle=True, **loader_kwargs
+    )
+    val_loader = DataLoader(
+        val_dataset, batch_size=batch_size, shuffle=False, **loader_kwargs
+    )
+    test_loader = DataLoader(
+        test_dataset, batch_size=batch_size, shuffle=False, **loader_kwargs
+    )
 
     return {
         "train_loader": train_loader,

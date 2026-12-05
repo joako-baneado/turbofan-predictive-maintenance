@@ -31,6 +31,14 @@ class TestMonteCarloEngine:
         assert p10 <= p50 <= p90
         assert p10 >= 100  # Cannot fail before current cycle
 
+    def test_simulation_median_coherence_unit_severity(self):
+        engine = MonteCarloDegradationEngine(n_simulations=1000, random_seed=42)
+        res = engine.simulate_engine_lifetime(
+            current_cycle=100, estimated_rul=40.0, operational_severity=1.0
+        )
+        p50 = res["percentiles"]["P50_mediano"]
+        assert 132 <= p50 <= 148
+
     def test_fleet_initialization(self):
         fleet = generate_fleet_status(n_engines=20)
         assert len(fleet) == 20

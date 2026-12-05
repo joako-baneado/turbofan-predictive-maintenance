@@ -5,7 +5,7 @@
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.25%2B-FF4B4B.svg)](https://streamlit.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Code style: black](https://img.shields.io/badge/code%20style-black-000000.svg)](https://github.com/psf/black)
-[![Tests: Pytest](https://img.shields.io/badge/tests-15%20passed-brightgreen.svg)](https://docs.pytest.org/)
+[![Tests: Pytest](https://img.shields.io/badge/tests-27%20passed-brightgreen.svg)](https://docs.pytest.org/)
 
 **Curso:** Introducción al Deep Learning (1ACC0227) — Ciclo 2026-20  
 **Institución:** Universidad Peruana de Ciencias Aplicadas (UPC)  
@@ -34,7 +34,7 @@ El proyecto consta de dos grandes componentes totalmente integrados y alineados 
    - **Salida Dual (*Dual-Head*):** Regresión continua de RUL en ciclos y Clasificación de riesgo operacional a 30 ciclos (*Normal*, *Alerta*, *Crítico*).
 2. **Componente 2 (Simulador Interactivo en Streamlit):**
    - Interfaz en español neutro, 100% usable para operadores de planta no técnicos (sin jerga como *logits* o *softmax*).
-   - **Vista 1 (Calibración de Escenario):** Ajuste reactivo en tiempo real de altitud, velocidad Mach, acelerador TRA y severidad térmica, recalculando la salud y riesgo instantáneamente sin recargar la página.
+   - **Vista 1 (Calibración de Escenario):** Ajuste reactivo en tiempo real de altitud, velocidad Mach y acelerador dentro del envolvente físico `FD002` (0–42,000 ft) más condición ambiental externa (ISA), recalculando la vida útil y el riesgo instantáneamente sin recargar la página.
    - **Vista 2 (Proyección de Flota y Monte Carlo):** Monitoreo de una flota de 20 turbinas proyectadas ciclo a ciclo, botón para **forzar paradas técnicas preventivas inmediatas** con reoptimización del calendario, y **motor estocástico Monte Carlo de 1,000 corridas** con curvas de supervivencia y bandas de incertidumbre al 95% ($P_{10}, P_{50}, P_{90}$).
    - **Vista 3 (Priorización Top 10 y Contexto):** Ranking horizontal interactivo de las 10 turbinas con mayor probabilidad de falla inminente y contraste con la distribución histórica de durabilidad de la NASA.
 
@@ -129,7 +129,7 @@ python data/download_cmapss.py --subsets FD001 FD002
 ```bash
 pytest tests/ -v
 ```
-*Debe reportar los 15 tests unitarios aprobados (`15 passed`).*
+*Debe reportar los 27 tests unitarios aprobados (`27 passed`) sin advertencias de `KMeans`.*
 
 ### 6. Iniciar el Tablero Interactivo en Streamlit
 ```bash
@@ -154,17 +154,23 @@ En el experimento empírico registrado en el notebook:
 - **SimpleRNN (Vanilla):** La norma $\|\partial \mathcal{L}/\partial h_t\|_2$ decae exponencialmente por debajo de $10^{-6}$ para $t < 15$, perdiendo la capacidad de aprender dependencias a largo plazo.
 - **LSTM / GRU:** Mantienen una magnitud de gradiente constante en el orden de $10^{-1}$ a través de los 30 ciclos debido al carrusel de error aditivo: $\frac{\partial C_t}{\partial C_{t-1}} = f_t \approx 1$.
 
-### 4.3. Tabla Comparativa de Rendimiento (100 Motores Oficiales de Prueba)
+### 4.3. Tabla Comparativa de Rendimiento (100 Motores Oficiales de Prueba `test_FD001.txt`)
 
-| Modelo | RMSE (Ciclos) ↓ | MAE (Ciclos) ↓ | F1-Score Macro ↑ | Exactitud (Acc) ↑ | NASA Score ↓ | Tiempo (s) |
+| Modelo | RMSE (Ciclos) ↓ | MAE (Ciclos) ↓ | R² ↑ | F1-Score Macro ↑ | Exactitud (Acc) ↑ | NASA Score ↓ |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **LSTM (2 capas recurrentes) [SELECCIONADO]** | **14.2** | **10.8** | **0.885** | **89.0%** | **412.5** | 18.4s |
-| **GRU (2 capas recurrentes)** | 14.9 | 11.3 | 0.862 | 87.0% | 465.1 | 15.2s |
-| **Mini-Transformer (Autoatención) [Opcional]** | 15.6 | 12.1 | 0.841 | 85.0% | 520.4 | 22.8s |
-| **Conv1D Causal Temporal [Opcional]** | 16.4 | 12.8 | 0.830 | 84.0% | 580.2 | 9.8s |
-| **Deep MLP (4 capas ReLU + L2)** | 18.7 | 14.5 | 0.795 | 80.0% | 740.8 | 12.5s |
+| **Ensamble Óptimo (`0.5*LSTM + 0.3*GRU + 0.2*Transformer`) [ACTIVO]** | **12.27** | **8.72** | **0.906** | **0.977** | **98.0%** | 260.4 |
+| **LSTM (2 capas recurrentes) [Mejor Individual]** | 12.55 | 8.89 | 0.902 | 0.933 | 96.0% | 280.6 |
+| **GRU (2 capas recurrentes)** | 12.72 | 8.92 | 0.899 | 0.895 | 95.0% | **240.3** |
+| **Mini-Transformer (Autoatención) [Opcional]** | 12.79 | 9.40 | 0.898 | 0.939 | 95.0% | 337.3 |
+| **Deep MLP (4 capas ReLU + L2)** | 12.93 | 9.81 | 0.896 | 0.650 | 86.0% | 316.7 |
+| **Conv1D Causal Temporal [Opcional]** | 13.70 | 10.38 | 0.883 | 0.939 | 95.0% | 302.2 |
+| **LSTMAttention (Experimental, 15 épocas CPU)** | 17.00 | 12.95 | 0.820 | 0.906 | 95.0% | 351.0 |
 
-> **Justificación de Selección:** Se selecciona la arquitectura **LSTM** para alimentar el simulador final debido a que logra el menor RMSE de predicción y el menor índice de penalización asimétrica NASA PHM, garantizando la mínima ocurrencia de predicciones tardías (las de mayor criticidad para la seguridad de vuelo).
+> **Justificación de Selección:** Como modelo individual ganador se mantiene **LSTM (2 capas)** (`RMSE=12.55`, `Acc=96.0%`), y en Streamlit se activa por defecto el **Ensamble Óptimo (`0.5*LSTM + 0.3*GRU + 0.2*MiniTransformer`)**, que mejora todas las métricas simultáneamente (`RMSE=12.27`, `MAE=8.72`, $R^2=0.906$, `Acc=98.0%`, `F1-Macro=0.977`, `NASA Score=260.4`).
+
+### 4.4. Documentación Técnica Complementaria
+- [DOCUMENTACION_DATOS_Y_MODELO_LSTM.md](../DOCUMENTACION_DATOS_Y_MODELO_LSTM.md): Diccionario de las 26 variables C-MAPSS, correlaciones entre sensores, restricciones y arquitectura LSTM.
+- [PLAN_IMPLEMENTACION_MEJORAS.md](../PLAN_IMPLEMENTACION_MEJORAS.md): Plan de mejoras por fases (pipeline, Streamlit, experimentos y verificación).
 
 ---
 
@@ -172,7 +178,7 @@ En el experimento empírico registrado en el notebook:
 
 | Vista | Funcionalidad Implementada |
 | :--- | :--- |
-| **Vista 1: Calibración de Escenario** | Modificación en tiempo real de altitud (0-45k ft), velocidad Mach (0.2-0.84), acelerador TRA (40-100%) y severidad térmica. Recálculo instantáneo de RUL, semáforo visual y medidor dinámico de salud sin recargar la página. |
+| **Vista 1: Calibración de Escenario** | Modificación en tiempo real de altitud (0–42k ft), velocidad Mach y acelerador acoplados al envolvente físico `FD002`, más condición ambiental externa (ISA). Recálculo instantáneo de vida útil estimada, semáforo visual y medidor dinámico de salud (cortes en 8% crítico y 24% alerta). |
 | **Vista 2: Simulación de Flota y Monte Carlo** | Monitoreo de 20 turbinas ciclo a ciclo, tabla de calendario de mantenimiento prioritario, botón de **parada forzada técnica inmediata** (que reacondiciona la turbina a 100% y recalcula el calendario) y **simulación Monte Carlo de 1,000 trayectorias** con intervalos de confianza al 95% ($P_{10}, P_{50}, P_{90}$) y curvas de supervivencia. |
 | **Vista 3: Priorización Top 10 y Contexto** | Gráfico de barras horizontal interactivo con las 10 turbinas con mayor riesgo inminente de fallo en los próximos 30 ciclos, contrastadas contra el histograma de distribución histórica de durabilidad del dataset NASA C-MAPSS. |
 
@@ -194,3 +200,24 @@ El proyecto sigue la convención de **Conventional Commits**:
 ## 📜 7. Licencia
 
 Este proyecto está bajo la Licencia MIT. Consulta el archivo [LICENSE](LICENSE) para más información.
+
+
+---
+
+## Interface
+- `[streamlit_app.py:PROJECT_ROOT]`: Absolute `Path` constant resolving the project root directory.
+- `[streamlit_app.py:__main__]`: Root launcher entry point invoking `app.app.main()`.
+- Subdirectories:
+  - [app](./app/README.md): Streamlit multi-view dashboard application.
+  - [data](./data/README.md): NASA C-MAPSS dataset download and verification utilities.
+  - [notebooks](./notebooks/README.md): Colab/Jupyter training & evaluation notebook and generator.
+  - [src](./src/README.md): Core ML pipeline, PyTorch architectures, evaluation metrics, and Monte Carlo engine.
+
+## Invariants
+- `[streamlit_app.py:PROJECT_ROOT]`: Inserted into `sys.path` at index `0` if not already present.
+
+## Side Effects
+- `[streamlit_app.py]`: Mutates `sys.path` and launches the Streamlit dashboard via `app.app.main()`.
+
+## Verification
+- Run: `pytest`

@@ -5,7 +5,7 @@ import torch
 import numpy as np
 
 from src.models_mlp import DeepMLP
-from src.models_recurrent import SimpleRNNModel, LSTMModel, GRUModel
+from src.models_recurrent import SimpleRNNModel, LSTMModel, LSTMAttentionModel, GRUModel
 from src.models_optional import Conv1DModel, MiniTransformerModel
 from src.vanishing_gradient import extract_gradient_norms_bptt
 from src.metrics_evaluation import compute_nasa_phm_score
@@ -41,6 +41,14 @@ class TestArchitectures:
     def test_lstm_forward(self, dummy_batch):
         x, _, _ = dummy_batch
         model = LSTMModel(input_dim=46, hidden_dim=32, num_layers=2)
+        rul, logits = model(x)
+
+        assert rul.shape == (8, 1)
+        assert logits.shape == (8, 3)
+
+    def test_lstm_attention_forward(self, dummy_batch):
+        x, _, _ = dummy_batch
+        model = LSTMAttentionModel(input_dim=46, hidden_dim=32, num_layers=2)
         rul, logits = model(x)
 
         assert rul.shape == (8, 1)

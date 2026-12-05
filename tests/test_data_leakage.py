@@ -5,7 +5,16 @@ import numpy as np
 import torch
 from pathlib import Path
 
-from src.config import LOOKBACK_WINDOW, RUL_CLIPPING_MAX
+from src.config import (
+    ALERT_THRESHOLD,
+    CRITICAL_THRESHOLD,
+    LOOKBACK_WINDOW,
+    RUL_CLIPPING_MAX,
+    SENSOR_CATEGORIES,
+    SENSOR_METADATA,
+    USEFUL_SENSORS,
+)
+from src.data_pipeline import build_three_feature_families, compute_target_labels
 from src.dataset_generator import prepare_data_loaders
 
 
@@ -65,3 +74,47 @@ class TestDataLeakageAndPipeline:
         """Ensure test set has exactly 100 engines for FD001 matching official labels."""
         X_test = pipeline_data["shapes"]["X_test"]
         assert X_test[0] == 100, f"Expected 100 test engines for FD001, got {X_test[0]}"
+
+    def test_sensor_categories_and_metadata_cover_useful_sensors(self):
+        """Verify SENSOR_CATEGORIES and SENSOR_METADATA cover all 14 USEFUL_SENSORS without duplicates."""
+        categorized = [s for sensors in SENSOR_CATEGORIES.values() for s in sensors]
+        assert len(categorized) == len(USEFUL_SENSORS)
+        assert set(categorized) == set(USEFUL_SENSORS)
+
+        assert set(SENSOR_METADATA.keys()) == set(USEFUL_SENSORS)
+        for sensor, meta in SENSOR_METADATA.items():
+            assert {"symbol", "label_es", "unit", "category", "degradation_trend"}.issubset(
+                meta.keys()
+            )
+            assert sensor in SENSOR_CATEGORIES[meta["category"]]
+            assert meta["degradation_trend"] in ("up", "down")
+
+    def test_first_cycle_rolling_slope_is_zero(self, pipeline_data):
+        """Verify {s}_roll_slope_30 == 0.0 at time_cycles == 1 for every engine."""
+        train_raw = pipeline_data["raw_dfs"]["train_raw"]
+        feat_df, _ = build_three_feature_families(
+            train_raw, kmeans_regime=pipeline_data["regime_clustering"]
+        )
+        first_cycles = feat_df[feat_df["time_cycles"] == 1]
+        assert len(first_cycles) == train_raw["unit_id"].nunique()
+        for sensor in USEFUL_SENSORS:
+            slope_col = f"{sensor}_roll_slope_{LOOKBACK_WINDOW}"
+            np.testing.assert_allclose(
+                first_cycles[slope_col].to_numpy(), 0.0, atol=1e-12
+            )
+
+    def test_rul_raw_monotonic_and_risk_class_thresholds(self, pipeline_data):
+        """Verify RUL_raw decreases strictly by -1 per cycle and risk_class matches thresholds."""
+        train_raw = pipeline_data["raw_dfs"]["train_raw"]
+        labeled = compute_target_labels(train_raw)
+
+        for _, group in labeled.groupby("unit_id"):
+            diffs = np.diff(group["RUL_raw"].to_numpy())
+            assert np.all(diffs == -1)
+
+        expected_cls = np.where(
+            labeled["RUL_raw"] > ALERT_THRESHOLD,
+            0,
+            np.where(labeled["RUL_raw"] > CRITICAL_THRESHOLD, 1, 2),
+        )
+        np.testing.assert_array_equal(labeled["risk_class"].to_numpy(), expected_cls)
