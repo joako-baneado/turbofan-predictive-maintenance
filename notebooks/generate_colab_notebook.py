@@ -3,10 +3,10 @@
 Builds notebooks/TF_Mantenimiento_Predictivo_Turbinas_UPC.ipynb ensuring:
 1. Cover cell with student metadata, course name, theme, and assigned variant.
 2. Full theoretical markdown cells with mathematical LaTeX derivations.
-3. Every single line of executable Python code commented (# what & why).
+3. Clean block-level comments and docstrings documenting every function and class.
 4. All evaluation plots fully labeled in Spanish.
 5. Models: Deep MLP (Adam vs SGD, Overfitting study), LSTM vs GRU, Vanishing Gradient BPTT,
-   Conv1D + Mini-Transformer optional architectures, and official test set evaluation.
+   Conv1D + Mini-Transformer optional architectures, weighted Ensemble, and official test evaluation.
 """
 
 import json
@@ -60,7 +60,7 @@ def build_notebook():
 > 3. Modelado secuencial con LSTM y GRU (lookback de 30 ciclos) y evidencia teórica y empírica del gradiente desvaneciente (*vanishing gradient* vía BPTT).
 > 4. Modelos opcionales de alta complejidad: Red Convolucional 1D Causal Temporal y Mini-Transformer con Autoatención (+1 punto extra).
 > 5. Evaluación completa con métricas reglamentarias (RMSE, MAE, Exactitud, F1-Score Macro y Matrices de Confusión).
-> 6. Comentarios detallados explicativos en **cada línea de código**."""
+> 6. Código documentado con comentarios por bloque lógico y *docstrings* en cada función y clase."""
         )
     )
 
@@ -109,42 +109,35 @@ $$\mathcal{L}_{\text{total}} = \alpha \mathcal{L}_{\text{reg}} + \beta \mathcal{
     # -------------------------------------------------------------
     cells.append(
         create_code_cell(
-            r"""# Importa la biblioteca de cálculo numérico NumPy para operaciones matriciales
-import numpy as np
-# Importa la biblioteca Pandas para manipulación y estructuración de tablas de datos
-import pandas as pd
-# Importa Matplotlib para la generación de gráficos estáticos de alta calidad
-import matplotlib.pyplot as plt
-# Importa Seaborn para visualización estadística y formateo de mapas de calor
-import seaborn as sns
-# Importa el módulo de sistema operativo para manipulación de rutas del sistema de archivos
-import os
-# Importa el módulo de tiempo para cronometrar la latencia de entrenamiento de los modelos
-import time
-# Importa el módulo matemático para cálculo de funciones trigonométricas y logarítmicas
+            r"""# Bibliotecas numéricas, visualización y utilidades de sistema
 import math
-# Importa la biblioteca central de Deep Learning PyTorch para tensores y redes neuronales
-import torch
-# Importa los bloques constructores de redes neuronales de PyTorch
-import torch.nn as nn
-# Importa los optimizadores estándar de PyTorch como Adam y SGD
-import torch.optim as optim
-# Importa las clases Dataset y DataLoader para la iteración por lotes de datos
-from torch.utils.data import Dataset, DataLoader
-# Importa el escalador MinMaxScaler de Scikit-Learn para normalización en rango [0, 1]
-from sklearn.preprocessing import MinMaxScaler
-# Importa el algoritmo de agrupamiento KMeans para detección de regímenes de vuelo
-from sklearn.cluster import KMeans
-# Importa las métricas de evaluación estándar de regresión y clasificación
-from sklearn.metrics import mean_squared_error, mean_absolute_error, r2_score, accuracy_score, f1_score, confusion_matrix
+import os
+import time
+import matplotlib.pyplot as plt
+import numpy as np
+import pandas as pd
+import seaborn as sns
 
-# Fija la semilla aleatoria para garantizar reproducibilidad exacta en NumPy
+# Deep Learning (PyTorch) y preprocesamiento / métricas (Scikit-Learn)
+import torch
+import torch.nn as nn
+import torch.optim as optim
+from torch.utils.data import Dataset, DataLoader
+from sklearn.cluster import KMeans
+from sklearn.metrics import (
+    accuracy_score,
+    confusion_matrix,
+    f1_score,
+    mean_absolute_error,
+    mean_squared_error,
+    r2_score,
+)
+from sklearn.preprocessing import MinMaxScaler
+
+# Semillas fijas para reproducibilidad y selección automática de GPU/CPU
 np.random.seed(42)
-# Fija la semilla aleatoria para la generación de números pseudoaleatorios en PyTorch
 torch.manual_seed(42)
-# Configura el acelerador gráfico GPU si está disponible en Colab o fallback a CPU
 device = torch.device('cuda' if torch.cuda.is_available() else 'cpu')
-# Imprime en consola el dispositivo de cómputo seleccionado para el entrenamiento
 print(f"Dispositivo de cómputo activo para Deep Learning: {device}")"""
         )
     )
@@ -167,34 +160,29 @@ Conforme a la rúbrica oficial (*"3 familias de variables construidas con 2 data
     # -------------------------------------------------------------
     cells.append(
         create_code_cell(
-            r"""# Define la URL base de almacenamiento público para descargar los datasets C-MAPSS
+            r"""# Configuración de fuente pública y esquema estándar de 26 columnas NASA C-MAPSS
 BASE_URL = "https://raw.githubusercontent.com/edwardzjl/CMAPSSData/master/"
-# Define la lista de nombres estándar para las 26 columnas de los archivos C-MAPSS
 RAW_COLS = ["unit_id", "time_cycles", "setting_1", "setting_2", "setting_3"] + [f"s_{i}" for i in range(1, 22)]
 
-# Define una función para descargar y cargar un archivo de texto delimitado por espacios
-def load_cmapss_file(filename):
-    # Construye la URL completa del archivo concatenando la base y el nombre
-    url = BASE_URL + filename
-    # Realiza la lectura del archivo remoto directamente a un DataFrame de Pandas
-    df = pd.read_csv(url, sep=r"\s+", header=None, names=RAW_COLS)
-    # Retorna el DataFrame resultante cargado en memoria
-    return df
+def load_cmapss_file(filename: str) -> pd.DataFrame:
+    '''Descarga y carga un archivo de datos C-MAPSS delimitado por espacios.
 
-# Carga el archivo de entrenamiento con fallas completas del subconjunto FD001
+    Args:
+        filename: Nombre del archivo en el repositorio remoto (ej. 'train_FD001.txt').
+
+    Returns:
+        DataFrame de Pandas con las 26 columnas tipadas según RAW_COLS.
+    '''
+    return pd.read_csv(BASE_URL + filename, sep=r"\s+", header=None, names=RAW_COLS)
+
+# Carga de los dos datasets requeridos (FD001 primario y FD002 secundario multicondición)
 train_fd001 = load_cmapss_file("train_FD001.txt")
-# Carga el archivo de prueba con trayectorias truncadas del subconjunto FD001
 test_fd001 = load_cmapss_file("test_FD001.txt")
-# Carga los valores reales de RUL correspondientes al final del conjunto de prueba FD001
 rul_test_fd001 = pd.read_csv(BASE_URL + "RUL_FD001.txt", sep=r"\s+", header=None, names=["RUL_true"])
-# Carga el segundo subconjunto FD002 para el análisis comparativo de condiciones múltiples
 train_fd002 = load_cmapss_file("train_FD002.txt")
 
-# Imprime las dimensiones del conjunto de entrenamiento de FD001 cargado
 print(f"Dimensiones de train_FD001: {train_fd001.shape} (100 motores completos)")
-# Imprime las dimensiones del conjunto de prueba de FD001 cargado
 print(f"Dimensiones de test_FD001:  {test_fd001.shape} (100 motores truncados)")
-# Imprime las dimensiones del dataset complementario FD002 cargado
 print(f"Dimensiones de train_FD002: {train_fd002.shape} (260 motores multicondición)")"""
         )
     )
@@ -232,16 +220,12 @@ Estos sensores no aportan información discriminativa al gradiente y actúan com
     # -------------------------------------------------------------
     cells.append(
         create_code_cell(
-            r"""# Define la lista estricta de los 14 sensores con varianza no nula en FD001
+            r"""# Selección de los 14 sensores útiles y verificación automática de sensores de varianza cero en FD001
 USEFUL_SENSORS = ["s_2", "s_3", "s_4", "s_7", "s_8", "s_9", "s_11", "s_12", "s_13", "s_14", "s_15", "s_17", "s_20", "s_21"]
-# Calcula las desviaciones estándar de todos los 21 sensores para verificar invarianzas
 sensor_stds = train_fd001[[f"s_{i}" for i in range(1, 22)]].std()
-# Identifica automáticamente los nombres de los sensores que tienen varianza casi nula
 constant_sensors = sensor_stds[sensor_stds < 1e-4].index.tolist()
 
-# Imprime en consola los sensores identificados con varianza cero
 print(f"Sensores con varianza cero detectados y eliminados: {constant_sensors}")
-# Imprime la cantidad de sensores útiles activos que se conservan para el modelado
 print(f"Cantidad de sensores útiles retenidos para el modelo: {len(USEFUL_SENSORS)}")"""
         )
     )
@@ -269,29 +253,22 @@ $$\text{Clase}(t) = \begin{cases} 0 \text{ (Normal)} & \text{si } \text{RUL}_{\t
     # -------------------------------------------------------------
     cells.append(
         create_code_cell(
-            r"""# Calcula el ciclo máximo alcanzado por cada motor individualmente en el dataset
+            r"""# Cálculo del RUL continuo con recorte piecewise-linear en 125 ciclos por motor
 max_cycles_per_unit = train_fd001.groupby("unit_id")["time_cycles"].transform("max")
-# Calcula el RUL real no acotado restando el ciclo actual del ciclo máximo
 train_fd001["RUL_raw"] = max_cycles_per_unit - train_fd001["time_cycles"]
-# Aplica el acotamiento estándar piecewise linear con tope máximo en 125 ciclos
 train_fd001["RUL"] = train_fd001["RUL_raw"].clip(upper=125)
 
-# Define las condiciones booleanas para asignar las 3 categorías de riesgo operativo
+# Asignación de etiquetas categóricas de riesgo (0: Normal, 1: Alerta, 2: Crítico)
 risk_conditions = [
     train_fd001["RUL_raw"] > 30,
     (train_fd001["RUL_raw"] <= 30) & (train_fd001["RUL_raw"] > 10),
-    train_fd001["RUL_raw"] <= 10
+    train_fd001["RUL_raw"] <= 10,
 ]
-# Define los índices enteros correspondientes a Normal (0), Alerta (1) y Crítico (2)
-risk_choices = [0, 1, 2]
-# Asigna la columna de clase de riesgo vectorizada usando la lógica condicional
-train_fd001["risk_class"] = np.select(risk_conditions, risk_choices, default=0).astype(int)
+train_fd001["risk_class"] = np.select(risk_conditions, [0, 1, 2], default=0).astype(int)
 
-# Cuenta la distribución de frecuencias de cada categoría en el conjunto de entrenamiento
+# Resumen de distribución de clases en entrenamiento
 class_distribution = train_fd001["risk_class"].value_counts().sort_index()
-# Imprime la distribución de muestras por clase para constatar el balance del dataset
 print("Distribución de clases de riesgo en el conjunto de entrenamiento:")
-# Itera imprimiendo el nombre descriptivo de cada clase junto a su conteo total
 for idx, name in enumerate(["Normal (>30 ciclos)", "Alerta (10-30 ciclos)", "Crítico (<=10 ciclos)"]):
     print(f"  Clase {idx} - {name}: {class_distribution.get(idx, 0):,} registros")"""
         )
@@ -318,46 +295,44 @@ El enunciado exige estructurar tres familias de variables predictoras:
     # -------------------------------------------------------------
     cells.append(
         create_code_cell(
-            r"""# Instancia el algoritmo KMeans con 6 clústeres para segmentar los regímenes de FD002
+            r"""# Entrenamiento del agrupamiento K-Means (K=6) sobre el segundo dataset FD002
 kmeans_regime = KMeans(n_clusters=6, random_state=42, n_init=10)
-# Entrena el modelo KMeans utilizando exclusivamente las configuraciones de vuelo de FD002 (como arreglo NumPy para evitar warnings de nombres)
 kmeans_regime.fit(train_fd002[["setting_1", "setting_2", "setting_3"]].to_numpy(dtype=np.float64))
 
-# Define una función para enriquecer un DataFrame con las 3 familias de variables
-def extract_feature_families(df, is_train=True):
-    # Realiza una copia superficial para evitar modificar los datos originales
+def extract_feature_families(df: pd.DataFrame, is_train: bool = True):
+    '''Construye las 3 familias de variables (46 features) por motor sin fuga temporal.
+
+    Args:
+        df: DataFrame C-MAPSS crudo con 'unit_id', settings y sensores.
+        is_train: Indicador informativo de partición (la transformación no usa estadísticas globales).
+
+    Returns:
+        Tupla (df_enriquecido, diccionario_familias) con fam_a (14), fam_b (28) y fam_c (4).
+    '''
     df_out = df.copy()
-    # Define la Familia A compuesta por los 14 sensores físicos útiles seleccionados
     family_a = list(USEFUL_SENSORS)
-    # Inicializa una lista vacía para almacenar los nombres de la Familia B de tendencias
     family_b = []
-    # Itera sobre cada uno de los 14 sensores físicos para calcular sus dinámicas temporales
+
+    # Familia B: medias móviles retrospectivas (30 ciclos) y pendientes instantáneas por unit_id
     for s in USEFUL_SENSORS:
-        # Define el nombre de la columna que contendrá la media móvil de 30 ciclos
         mean_col = f"{s}_roll_mean_30"
-        # Define el nombre de la columna que contendrá la pendiente / desviación respecto a la media
         slope_col = f"{s}_roll_slope_30"
-        # Calcula la media móvil agrupada por motor con ventana hacia atrás sin fuga
         df_out[mean_col] = df_out.groupby("unit_id")[s].transform(lambda x: x.rolling(30, min_periods=1).mean())
-        # Calcula la pendiente como la diferencia instantánea entre el sensor y su media móvil
         df_out[slope_col] = df_out[s] - df_out[mean_col]
-        # Agrega las dos nuevas columnas calculadas a la lista de la Familia B
         family_b.extend([mean_col, slope_col])
-    # Define la Familia C incluyendo las 3 configuraciones de vuelo y el clúster asignado
+
+    # Familia C: configuraciones operacionales y clúster de régimen de vuelo
     family_c = ["setting_1", "setting_2", "setting_3", "flight_regime_cluster"]
-    # Predice el clúster de régimen operacional utilizando el modelo KMeans entrenado
-    df_out["flight_regime_cluster"] = kmeans_regime.predict(df_out[["setting_1", "setting_2", "setting_3"]].to_numpy(dtype=np.float64))
-    # Retorna el DataFrame enriquecido junto con el diccionario de familias de características
+    df_out["flight_regime_cluster"] = kmeans_regime.predict(
+        df_out[["setting_1", "setting_2", "setting_3"]].to_numpy(dtype=np.float64)
+    )
     return df_out, {"fam_a": family_a, "fam_b": family_b, "fam_c": family_c}
 
-# Ejecuta la extracción de las 3 familias de variables sobre el conjunto de entrenamiento FD001
+# Extracción de las 46 características sobre entrenamiento y prueba FD001
 train_featured, families = extract_feature_families(train_fd001, is_train=True)
-# Ejecuta la extracción de las 3 familias de variables sobre el conjunto de prueba oficial FD001
 test_featured, _ = extract_feature_families(test_fd001, is_train=False)
-
-# Concatena todos los nombres de columnas de las 3 familias en una única lista maestra
 ALL_FEATURES = families["fam_a"] + families["fam_b"] + families["fam_c"]
-# Imprime el resumen del conteo de variables construidas por cada familia
+
 print(f"Variables en Familia A (Sensores):     {len(families['fam_a'])}")
 print(f"Variables en Familia B (Tendencias):   {len(families['fam_b'])}")
 print(f"Variables en Familia C (Condiciones):  {len(families['fam_c'])}")
@@ -384,35 +359,23 @@ Para garantizar cero fuga de información temporal:
     # -------------------------------------------------------------
     cells.append(
         create_code_cell(
-            r"""# Obtiene la lista única de los identificadores de motores presentes en entrenamiento
+            r"""# División 80/20 por unit_id completo para garantizar cero fuga entre motores
 all_units = train_featured["unit_id"].unique()
-# Baraja aleatoriamente los motores utilizando la semilla fija para reproducibilidad
 np.random.shuffle(all_units)
-# Calcula el índice de corte para asignar el 80% de motores al entrenamiento
 split_idx = int(len(all_units) * 0.8)
-# Asigna los primeros 80 motores al subconjunto de entrenamiento
-train_units = all_units[:split_idx]
-# Asigna los 20 motores restantes al subconjunto de validación cronológica
-val_units = all_units[split_idx:]
+train_units, val_units = all_units[:split_idx], all_units[split_idx:]
 
-# Filtra las filas correspondientes a los 80 motores seleccionados para entrenar
 train_df = train_featured[train_featured["unit_id"].isin(train_units)].copy()
-# Filtra las filas correspondientes a los 20 motores seleccionados para validar
 val_df = train_featured[train_featured["unit_id"].isin(val_units)].copy()
 
-# Instancia el escalador Min-Max restringiendo los valores normalizados al intervalo [0, 1]
+# Ajuste de MinMaxScaler [0, 1] exclusivamente sobre el subconjunto de entrenamiento
 scaler = MinMaxScaler(feature_range=(0.0, 1.0))
-# Ajusta el escalador EXCLUSIVAMENTE sobre las filas del subconjunto de entrenamiento (Zero Leakage)
 scaler.fit(train_df[ALL_FEATURES])
 
-# Transforma las variables numéricas de entrenamiento con el escalador ajustado
 train_df[ALL_FEATURES] = scaler.transform(train_df[ALL_FEATURES])
-# Transforma las variables de validación utilizando estrictamente el escalador de entrenamiento
 val_df[ALL_FEATURES] = scaler.transform(val_df[ALL_FEATURES])
-# Transforma las variables de prueba utilizando estrictamente el escalador de entrenamiento
 test_featured[ALL_FEATURES] = scaler.transform(test_featured[ALL_FEATURES])
 
-# Imprime confirmación de la partición y el número de registros en cada partición
 print(f"Motores en Entrenamiento: {len(train_units)} unidades | Total registros: {len(train_df):,}")
 print(f"Motores en Validación:    {len(val_units)} unidades | Total registros: {len(val_df):,}")
 print("Escalador ajustado con éxito sin contacto con datos de prueba o validación.")"""
@@ -438,88 +401,84 @@ Para cada motor, en cada instante $t \ge 30$, se extrae la secuencia de observac
     # -------------------------------------------------------------
     cells.append(
         create_code_cell(
-            r"""# Define la función generadora de secuencias deslizantes de 30 pasos temporales
-def create_temporal_sequences(df, feature_cols, window_size=30):
-    # Inicializa listas para almacenar las secuencias, los ruls y las clases
+            r"""def create_temporal_sequences(df: pd.DataFrame, feature_cols: list, window_size: int = 30):
+    '''Genera ventanas deslizantes de longitud fija para entrenamiento y validación.
+
+    Args:
+        df: DataFrame escalado con 'unit_id', features, 'RUL' y 'risk_class'.
+        feature_cols: Lista ordenada de columnas predictoras (46 features).
+        window_size: Cantidad de ciclos retrospectivos por muestra (30).
+
+    Returns:
+        Tupla (X [N, 30, F], y_rul [N, 1], y_cls [N]) en arreglos NumPy.
+    '''
     X_list, y_rul_list, y_cls_list = [], [], []
-    # Itera motor por motor agrupando por su identificador único unit_id
-    for unit_id, group in df.groupby("unit_id"):
-        # Extrae la matriz numérica con las características predictoras del motor
+    for _, group in df.groupby("unit_id"):
         feats = group[feature_cols].values
-        # Extrae el vector de valores objetivos continuos de RUL del motor
         ruls = group["RUL"].values
-        # Extrae el vector de categorías de riesgo del motor
         classes = group["risk_class"].values
-        # Itera desde el ciclo 30 hasta el final para formar ventanas continuas
         for i in range(window_size, len(group) + 1):
-            # Extrae la ventana deslizante tridimensional de tamaño exactamente 30
             X_list.append(feats[i - window_size : i])
-            # Extrae el valor de RUL correspondiente al último ciclo de la ventana
             y_rul_list.append(ruls[i - 1])
-            # Extrae la clase de riesgo correspondiente al último ciclo de la ventana
             y_cls_list.append(classes[i - 1])
-    # Convierte las listas de secuencias y etiquetas a arreglos NumPy tipificados
-    return np.array(X_list, dtype=np.float32), np.array(y_rul_list, dtype=np.float32).reshape(-1, 1), np.array(y_cls_list, dtype=np.int64)
+    return (
+        np.array(X_list, dtype=np.float32),
+        np.array(y_rul_list, dtype=np.float32).reshape(-1, 1),
+        np.array(y_cls_list, dtype=np.int64),
+    )
 
-# Genera los tensores de entrenamiento para los 80 motores
-X_train, y_rul_train, y_cls_train = create_temporal_sequences(train_df, ALL_FEATURES, window_size=30)
-# Genera los tensores de validación para los 20 motores reservados
-X_val, y_rul_val, y_cls_val = create_temporal_sequences(val_df, ALL_FEATURES, window_size=30)
+def create_test_sequences(df_test: pd.DataFrame, rul_test_df: pd.DataFrame, feature_cols: list, window_size: int = 30):
+    '''Extrae la última ventana de 30 ciclos de cada motor de prueba junto a su verdad terreno.
 
-# Define la función para extraer la última ventana temporal representativa de cada motor de prueba
-def create_test_sequences(df_test, rul_test_df, feature_cols, window_size=30):
-    # Inicializa listas para las secuencias de prueba y sus etiquetas oficiales
+    Args:
+        df_test: DataFrame de prueba escalado.
+        rul_test_df: DataFrame con columna 'RUL_true' oficial de la NASA.
+        feature_cols: Lista de 46 columnas predictoras.
+        window_size: Longitud de ventana temporal (aplica edge-padding si el motor es más corto).
+
+    Returns:
+        Tupla (X_test [100, 30, F], y_rul_test [100, 1], y_cls_test [100]).
+    '''
     X_test_list, y_rul_test_list, y_cls_test_list = [], [], []
-    # Obtiene la lista ordenada de motores presentes en el conjunto de prueba
-    test_units = sorted(df_test["unit_id"].unique())
-    # Itera sobre cada motor de prueba junto a su índice ordinal
-    for idx, unit_id in enumerate(test_units):
-        # Filtra las observaciones de telemetría correspondientes al motor actual
+    for idx, unit_id in enumerate(sorted(df_test["unit_id"].unique())):
         group = df_test[df_test["unit_id"] == unit_id]
-        # Extrae los valores de características de dicho motor
         feats = group[feature_cols].values
-        # Obtiene el valor real de RUL desde el archivo oficial de la NASA
         true_rul = float(rul_test_df.iloc[idx, 0])
-        # Aplica el acotamiento de 125 ciclos para evaluación homogénea
         clipped_rul = min(true_rul, 125.0)
-        # Asigna la categoría de riesgo de prueba según el RUL real
         cls_test = 0 if true_rul > 30 else (1 if true_rul > 10 else 2)
-        # Extrae los últimos 30 ciclos temporales disponibles del motor
         seq = feats[-window_size:] if len(group) >= window_size else np.pad(feats, ((window_size - len(group), 0), (0, 0)), mode="edge")
-        # Agrega la secuencia y las etiquetas a las listas correspondientes
         X_test_list.append(seq)
         y_rul_test_list.append(clipped_rul)
         y_cls_test_list.append(cls_test)
-    # Retorna los arreglos NumPy correspondientes a las muestras de prueba
-    return np.array(X_test_list, dtype=np.float32), np.array(y_rul_test_list, dtype=np.float32).reshape(-1, 1), np.array(y_cls_test_list, dtype=np.int64)
+    return (
+        np.array(X_test_list, dtype=np.float32),
+        np.array(y_rul_test_list, dtype=np.float32).reshape(-1, 1),
+        np.array(y_cls_test_list, dtype=np.int64),
+    )
 
-# Genera los tensores del conjunto de prueba oficial de 100 motores
-X_test, y_rul_test, y_cls_test = create_test_sequences(test_featured, rul_test_fd001, ALL_FEATURES, window_size=30)
-
-# Define la clase Dataset personalizada de PyTorch para alimentar los DataLoaders
 class TurbofanDataset(Dataset):
-    def __init__(self, X, y_rul, y_cls):
-        # Almacena las secuencias convirtiéndolas a tensores flotantes de PyTorch
+    '''Dataset PyTorch que entrega secuencias [30, 46] y objetivos Dual-Head (RUL, risk_class).'''
+
+    def __init__(self, X: np.ndarray, y_rul: np.ndarray, y_cls: np.ndarray):
         self.X = torch.tensor(X, dtype=torch.float32)
-        # Almacena los valores de RUL como tensores flotantes de una dimensión
         self.y_rul = torch.tensor(y_rul, dtype=torch.float32)
-        # Almacena las categorías de riesgo como tensores enteros de tipo Long
         self.y_cls = torch.tensor(y_cls, dtype=torch.long)
-    def __len__(self):
-        # Retorna la cantidad total de muestras almacenadas en el dataset
+
+    def __len__(self) -> int:
         return len(self.X)
-    def __getitem__(self, idx):
-        # Retorna la tupla con la secuencia tridimensional y sus dos etiquetas objetivo
+
+    def __getitem__(self, idx: int):
         return self.X[idx], self.y_rul[idx], self.y_cls[idx]
 
-# Crea el DataLoader de entrenamiento con tamaño de lote de 64 muestras y barajado activo
+# Construcción de tensores y DataLoaders para entrenamiento, validación y prueba
+X_train, y_rul_train, y_cls_train = create_temporal_sequences(train_df, ALL_FEATURES, window_size=30)
+X_val, y_rul_val, y_cls_val = create_temporal_sequences(val_df, ALL_FEATURES, window_size=30)
+X_test, y_rul_test, y_cls_test = create_test_sequences(test_featured, rul_test_fd001, ALL_FEATURES, window_size=30)
+
 train_loader = DataLoader(TurbofanDataset(X_train, y_rul_train, y_cls_train), batch_size=64, shuffle=True)
-# Crea el DataLoader de validación con tamaño de lote de 64 muestras sin barajado
 val_loader = DataLoader(TurbofanDataset(X_val, y_rul_val, y_cls_val), batch_size=64, shuffle=False)
-# Crea el DataLoader de prueba oficial para evaluación final sin barajado
 test_loader = DataLoader(TurbofanDataset(X_test, y_rul_test, y_cls_test), batch_size=64, shuffle=False)
 
-# Imprime las dimensiones finales de los tensores de entrenamiento y prueba
 print(f"Dimensiones de secuencias de Entrenamiento (X_train): {X_train.shape}")
 print(f"Dimensiones de secuencias de Validación   (X_val):   {X_val.shape}")
 print(f"Dimensiones de secuencias de Prueba       (X_test):  {X_test.shape} (100 motores oficiales)")"""
@@ -546,58 +505,47 @@ Conforme a la rúbrica oficial de la UPC:
     # -------------------------------------------------------------
     cells.append(
         create_code_cell(
-            r"""# Define la clase DeepMLP heredando de nn.Module de PyTorch
-class DeepMLP(nn.Module):
-    def __init__(self, input_dim, hidden_dims=(256, 128, 64, 32), dropout=0.2, use_dropout=True):
-        # Invoca al constructor de la clase base nn.Module
+            r"""class DeepMLP(nn.Module):
+    '''Red neuronal densa de 4 capas ocultas ReLU con Dropout, regularización L2 y salida Dual-Head.
+
+    Args:
+        input_dim: Dimensión de entrada aplanada (ej. 30 * 46 = 1380).
+        hidden_dims: Tupla con neuronas por cada una de las 4 capas ocultas.
+        dropout: Tasa de Dropout entre las primeras capas densas.
+        use_dropout: Si es False, desactiva el Dropout (experimento de sobreajuste).
+    '''
+
+    def __init__(self, input_dim: int, hidden_dims=(256, 128, 64, 32), dropout: float = 0.2, use_dropout: bool = True):
         super().__init__()
-        # Determina la probabilidad de dropout activa según el parámetro use_dropout
         p_drop = dropout if use_dropout else 0.0
-        # Define la primera capa oculta lineal desde la dimensión aplanada hasta 256 neuronas
         self.fc1 = nn.Linear(input_dim, hidden_dims[0])
-        # Define la función de activación no lineal ReLU para la primera capa
         self.relu1 = nn.ReLU()
-        # Define la capa de regularización por abandono Dropout para la primera capa
         self.drop1 = nn.Dropout(p_drop)
-        # Define la segunda capa lineal desde 256 hasta 128 neuronas (sujeta a L2)
         self.fc2 = nn.Linear(hidden_dims[0], hidden_dims[1])
-        # Define la función de activación ReLU para la segunda capa
         self.relu2 = nn.ReLU()
-        # Define la capa de regularización Dropout para la segunda capa
         self.drop2 = nn.Dropout(p_drop)
-        # Define la tercera capa lineal desde 128 hasta 64 neuronas (sujeta a L2)
         self.fc3 = nn.Linear(hidden_dims[1], hidden_dims[2])
-        # Define la función de activación ReLU para la tercera capa
         self.relu3 = nn.ReLU()
-        # Define la capa de regularización Dropout para la tercera capa
         self.drop3 = nn.Dropout(p_drop)
-        # Define la cuarta capa oculta lineal desde 64 hasta 32 neuronas
         self.fc4 = nn.Linear(hidden_dims[2], hidden_dims[3])
-        # Define la función de activación ReLU para la cuarta capa
         self.relu4 = nn.ReLU()
-        # Define la cabeza lineal para la regresión continua del RUL (1 neurona de salida)
         self.head_rul = nn.Linear(hidden_dims[3], 1)
-        # Define la cabeza lineal para la clasificación de riesgo (3 neuronas de salida)
         self.head_cls = nn.Linear(hidden_dims[3], 3)
-    def forward(self, x):
-        # Aplana la ventana temporal si recibe un tensor tridimensional [Batch, 30, 46]
+
+    def forward(self, x: torch.Tensor):
+        '''Aplana secuencias [B, 30, 46] si es necesario y retorna (rul_pred [B, 1], cls_logits [B, 3]).'''
         if x.dim() == 3:
             x = x.contiguous().view(x.size(0), -1)
-        # Propaga a través de la primera capa con ReLU y Dropout
         h1 = self.drop1(self.relu1(self.fc1(x)))
-        # Propaga a través de la segunda capa con ReLU y Dropout
         h2 = self.drop2(self.relu2(self.fc2(h1)))
-        # Propaga a través de la tercera capa con ReLU y Dropout
         h3 = self.drop3(self.relu3(self.fc3(h2)))
-        # Propaga a través de la cuarta capa con ReLU
         h4 = self.relu4(self.fc4(h3))
-        # Retorna la predicción de RUL y los logits de las 3 clases
         return self.head_rul(h4), self.head_cls(h4)
-    def compute_l2_penalty(self, weight_decay=1e-4):
-        # Calcula la penalidad cuadrática L2 sobre los pesos de las capas fc2 y fc3
-        return weight_decay * (torch.norm(self.fc2.weight, p=2)**2 + torch.norm(self.fc3.weight, p=2)**2)
 
-# Imprime confirmación de la clase DeepMLP implementada con éxito
+    def compute_l2_penalty(self, weight_decay: float = 1e-4) -> torch.Tensor:
+        '''Calcula la penalización L2 cuadrática sobre los pesos de las capas fc2 y fc3.'''
+        return weight_decay * (torch.norm(self.fc2.weight, p=2) ** 2 + torch.norm(self.fc3.weight, p=2) ** 2)
+
 print("Clase DeepMLP (4 capas ocultas + Dropout + Regularización L2 + Dual Head) instanciable.")"""
         )
     )
@@ -619,92 +567,87 @@ print("Clase DeepMLP (4 capas ocultas + Dropout + Regularización L2 + Dual Head
     # -------------------------------------------------------------
     cells.append(
         create_code_cell(
-            r"""# Define la función de entrenamiento para ejecutar épocas y recolectar historiales
-def train_model_pipeline(model, optimizer, train_loader, val_loader, epochs=15, is_mlp=False, use_l2=True, cls_weight=30.0):
-    # Mueve el modelo al dispositivo de cómputo GPU o CPU
+            r"""def train_model_pipeline(
+    model: nn.Module,
+    optimizer: optim.Optimizer,
+    train_loader: DataLoader,
+    val_loader: DataLoader,
+    epochs: int = 15,
+    is_mlp: bool = False,
+    use_l2: bool = True,
+    cls_weight: float = 30.0,
+):
+    '''Entrena un modelo Dual-Head durante N épocas y registra métricas en entrenamiento y validación.
+
+    Args:
+        model: Arquitectura PyTorch que retorna (rul_pred, cls_logits).
+        optimizer: Optimizador (Adam o SGD) ya vinculado a los parámetros del modelo.
+        train_loader: DataLoader de entrenamiento.
+        val_loader: DataLoader de validación.
+        epochs: Número de épocas de entrenamiento.
+        is_mlp: Si es True y use_l2 es True, suma la penalización L2 explícita del DeepMLP.
+        use_l2: Activa la regularización L2 en el experimento de MLP.
+        cls_weight: Factor de balance entre pérdida MSE y Cross-Entropy ponderada ([1, 2, 3]).
+
+    Returns:
+        Diccionario con historiales por época: 'train_loss', 'val_loss', 'val_rmse' y 'val_acc'.
+    '''
     model.to(device)
-    # Define la función de pérdida de regresión Error Cuadrático Medio
     criterion_reg = nn.MSELoss()
-    # Define los pesos de clase [1.0, 2.0, 3.0] para compensar el desbalance hacia Alerta y Crítico
     class_weights = torch.tensor([1.0, 2.0, 3.0], dtype=torch.float32, device=device)
-    # Define la función de pérdida de clasificación Entropía Cruzada Ponderada
     criterion_cls = nn.CrossEntropyLoss(weight=class_weights)
-    # Inicializa el diccionario para registrar el historial de pérdidas
     history = {"train_loss": [], "val_loss": [], "val_rmse": [], "val_acc": []}
-    # Itera por el número de épocas especificado
+
     for epoch in range(epochs):
-        # Configura el modelo en modo de entrenamiento
+        # Fase de entrenamiento con pérdida conjunta balanceada y recorte de gradientes
         model.train()
-        # Inicializa el acumulador de pérdida de la época actual
         running_loss = 0.0
-        # Itera sobre los lotes de datos generados por el DataLoader
         for x_b, y_rul_b, y_cls_b in train_loader:
-            # Mueve el lote de secuencias al dispositivo GPU o CPU
             x_b, y_rul_b, y_cls_b = x_b.to(device), y_rul_b.to(device), y_cls_b.to(device)
-            # Limpia los gradientes acumulados en el optimizador
             optimizer.zero_grad()
-            # Realiza el pase hacia adelante prediciendo RUL y logits
             pred_rul, pred_cls = model(x_b)
-            # Calcula la pérdida combinada multi-tarea balanceada (1.0 * MSE + 30.0 * CrossEntropy)
             loss = criterion_reg(pred_rul, y_rul_b) + cls_weight * criterion_cls(pred_cls, y_cls_b)
-            # Añade la penalidad de regularización L2 si corresponde al modelo MLP
             if is_mlp and use_l2:
                 loss += model.compute_l2_penalty(weight_decay=1e-4)
-            # Realiza el pase hacia atrás calculando gradientes de la pérdida
             loss.backward()
-            # Recorta la norma de los gradientes para evitar explosión en BPTT
             torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
-            # Actualiza los pesos de la red utilizando el optimizador correspondiente
             optimizer.step()
-            # Acumula la pérdida ponderada del lote actual
             running_loss += loss.item() * len(x_b)
-        # Calcula el promedio de pérdida por muestra en la época de entrenamiento
         epoch_train_loss = running_loss / len(train_loader.dataset)
-        # Evalúa el rendimiento en el conjunto de validación
+
+        # Fase de validación sin cálculo de gradientes
         model.eval()
-        # Inicializa acumuladores para métricas de validación
         val_running_loss, total_val_samples, correct_cls, sq_errors = 0.0, 0, 0, []
-        # Desactiva el cálculo de gradientes durante la fase de validación
         with torch.no_grad():
             for x_v, y_rul_v, y_cls_v in val_loader:
                 x_v, y_rul_v, y_cls_v = x_v.to(device), y_rul_v.to(device), y_cls_v.to(device)
                 pred_rul_v, pred_cls_v = model(x_v)
                 loss_v = criterion_reg(pred_rul_v, y_rul_v) + cls_weight * criterion_cls(pred_cls_v, y_cls_v)
                 val_running_loss += loss_v.item() * len(x_v)
-                preds = torch.argmax(pred_cls_v, dim=1)
-                correct_cls += (preds == y_cls_v).sum().item()
-                sq_errors.extend(((pred_rul_v - y_rul_v)**2).cpu().numpy().flatten())
+                correct_cls += (torch.argmax(pred_cls_v, dim=1) == y_cls_v).sum().item()
+                sq_errors.extend(((pred_rul_v - y_rul_v) ** 2).cpu().numpy().flatten())
                 total_val_samples += len(x_v)
-        # Calcula la pérdida promedio de validación
-        epoch_val_loss = val_running_loss / total_val_samples
-        # Calcula la raíz del error cuadrático medio de validación
-        epoch_val_rmse = np.sqrt(np.mean(sq_errors))
-        # Calcula la exactitud de clasificación en validación
-        epoch_val_acc = correct_cls / total_val_samples
-        # Almacena las métricas calculadas en el diccionario de historial
+
         history["train_loss"].append(epoch_train_loss)
-        history["val_loss"].append(epoch_val_loss)
-        history["val_rmse"].append(epoch_val_rmse)
-        history["val_acc"].append(epoch_val_acc)
-    # Retorna el historial completo de entrenamiento del modelo
+        history["val_loss"].append(val_running_loss / total_val_samples)
+        history["val_rmse"].append(np.sqrt(np.mean(sq_errors)))
+        history["val_acc"].append(correct_cls / total_val_samples)
+
     return history
 
-# Dimensión de entrada aplanada para el MLP: 30 ciclos * 46 características = 1380
+# Experimentos comparativos de MLP: Adam vs. SGD+Momentum y Con vs. Sin regularización
 mlp_input_dim = 30 * len(ALL_FEATURES)
 
-# Experimento 1: MLP entrenado con Optimizador Adam
 print("Entrenando MLP con Optimizador Adam (Con L2 y Dropout)...")
 mlp_adam = DeepMLP(input_dim=mlp_input_dim, dropout=0.2, use_dropout=True)
 opt_adam = optim.Adam(mlp_adam.parameters(), lr=1e-3)
 hist_mlp_adam = train_model_pipeline(mlp_adam, opt_adam, train_loader, val_loader, epochs=15, is_mlp=True, use_l2=True)
 
-# Experimento 2: MLP entrenado con Optimizador SGD + Momentum
 print("Entrenando MLP con Optimizador SGD + Momentum (Con L2 y Dropout)...")
 mlp_sgd = DeepMLP(input_dim=mlp_input_dim, dropout=0.2, use_dropout=True)
 opt_sgd = optim.SGD(mlp_sgd.parameters(), lr=1e-2, momentum=0.9)
 hist_mlp_sgd = train_model_pipeline(mlp_sgd, opt_sgd, train_loader, val_loader, epochs=15, is_mlp=True, use_l2=True)
 
-# Experimento 3: Experimento de Sobreajuste (MLP Sin Regularización: Sin L2 y Sin Dropout)
 print("Entrenando MLP Desregularizado (Sin L2 y Sin Dropout) para documentar Sobreajuste...")
 mlp_unreg = DeepMLP(input_dim=mlp_input_dim, dropout=0.0, use_dropout=False)
 opt_unreg = optim.Adam(mlp_unreg.parameters(), lr=1e-3)
@@ -772,51 +715,68 @@ Implementamos dos capas apiladas con Dropout ($p = 0.2$):
     # -------------------------------------------------------------
     cells.append(
         create_code_cell(
-            r"""# Define la clase LSTMModel con 2 capas recurrentes apiladas y cabeza dual
-class LSTMModel(nn.Module):
-    def __init__(self, input_dim, hidden_dim=64, num_layers=2, dropout=0.2):
+            r"""class LSTMModel(nn.Module):
+    '''Red recurrente LSTM de 2 capas apiladas con Dropout y salida Dual-Head.
+
+    Args:
+        input_dim: Número de características por paso temporal (46).
+        hidden_dim: Dimensión del estado oculto de la LSTM.
+        num_layers: Capas recurrentes apiladas.
+        dropout: Tasa de Dropout entre capas y antes de las cabezas lineales.
+    '''
+
+    def __init__(self, input_dim: int, hidden_dim: int = 64, num_layers: int = 2, dropout: float = 0.2):
         super().__init__()
-        # Instancia el módulo LSTM nativo de PyTorch procesando lotes con dimensión temporal primero
-        self.lstm = nn.LSTM(input_size=input_dim, hidden_size=hidden_dim, num_layers=num_layers, batch_first=True, dropout=dropout if num_layers > 1 else 0.0)
-        # Aplica una capa de abandono Dropout al último estado oculto
+        self.lstm = nn.LSTM(
+            input_size=input_dim,
+            hidden_size=hidden_dim,
+            num_layers=num_layers,
+            batch_first=True,
+            dropout=dropout if num_layers > 1 else 0.0,
+        )
         self.dropout = nn.Dropout(dropout)
-        # Cabeza lineal de regresión para RUL continuo
         self.head_rul = nn.Linear(hidden_dim, 1)
-        # Cabeza lineal de clasificación para las 3 clases de riesgo
         self.head_cls = nn.Linear(hidden_dim, 3)
-    def forward(self, x, return_all_hidden=False):
-        # Propaga a través de las celdas LSTM obteniendo la secuencia completa de estados ocultos
+
+    def forward(self, x: torch.Tensor, return_all_hidden: bool = False):
+        '''Procesa secuencias [Batch, 30, Features]; retorna (rul, logits) o (rul, logits, estados_ocultos).'''
         out, _ = self.lstm(x)
-        # Extrae el estado oculto del paso temporal final (ciclo 30)
         last_hidden = self.dropout(out[:, -1, :])
-        # Retorna el RUL, los logits y opcionalmente todos los estados para el estudio de gradientes
         if return_all_hidden:
             return self.head_rul(last_hidden), self.head_cls(last_hidden), out
         return self.head_rul(last_hidden), self.head_cls(last_hidden)
 
-# Define la clase GRUModel con 2 capas recurrentes apiladas y cabeza dual
 class GRUModel(nn.Module):
-    def __init__(self, input_dim, hidden_dim=64, num_layers=2, dropout=0.2):
+    '''Red recurrente GRU de 2 capas apiladas con Dropout y salida Dual-Head.
+
+    Args:
+        input_dim: Número de características por paso temporal (46).
+        hidden_dim: Dimensión del estado oculto de la GRU.
+        num_layers: Capas recurrentes apiladas.
+        dropout: Tasa de Dropout entre capas y antes de las cabezas lineales.
+    '''
+
+    def __init__(self, input_dim: int, hidden_dim: int = 64, num_layers: int = 2, dropout: float = 0.2):
         super().__init__()
-        # Instancia el módulo GRU nativo de PyTorch procesando secuencias tridimensionales
-        self.gru = nn.GRU(input_size=input_dim, hidden_size=hidden_dim, num_layers=num_layers, batch_first=True, dropout=dropout if num_layers > 1 else 0.0)
-        # Aplica una capa de abandono Dropout al estado resultante
+        self.gru = nn.GRU(
+            input_size=input_dim,
+            hidden_size=hidden_dim,
+            num_layers=num_layers,
+            batch_first=True,
+            dropout=dropout if num_layers > 1 else 0.0,
+        )
         self.dropout = nn.Dropout(dropout)
-        # Cabeza lineal de regresión para RUL continuo
         self.head_rul = nn.Linear(hidden_dim, 1)
-        # Cabeza lineal de clasificación para las 3 clases de riesgo
         self.head_cls = nn.Linear(hidden_dim, 3)
-    def forward(self, x, return_all_hidden=False):
-        # Propaga a través de las compuertas GRU
+
+    def forward(self, x: torch.Tensor, return_all_hidden: bool = False):
+        '''Procesa secuencias [Batch, 30, Features]; retorna (rul, logits) o (rul, logits, estados_ocultos).'''
         out, _ = self.gru(x)
-        # Extrae el estado final
         last_hidden = self.dropout(out[:, -1, :])
-        # Retorna RUL, logits y opcionalmente todos los estados intermedios
         if return_all_hidden:
             return self.head_rul(last_hidden), self.head_cls(last_hidden), out
         return self.head_rul(last_hidden), self.head_cls(last_hidden)
 
-# Imprime confirmación de arquitecturas recurrentes construidas
 print("Arquitecturas recurrentes LSTM y GRU (2 capas + Dual Head) instanciables.")"""
         )
     )
@@ -826,23 +786,19 @@ print("Arquitecturas recurrentes LSTM y GRU (2 capas + Dual Head) instanciables.
     # -------------------------------------------------------------
     cells.append(
         create_code_cell(
-            r"""# Número de características de entrada: 46
+            r"""# Entrenamiento comparativo de LSTM y GRU (15 épocas, Adam lr=1e-3)
 feat_dim = len(ALL_FEATURES)
 
-# Instancia el modelo LSTM y su optimizador Adam
 model_lstm = LSTMModel(input_dim=feat_dim, hidden_dim=64, num_layers=2, dropout=0.2)
 opt_lstm = optim.Adam(model_lstm.parameters(), lr=1e-3)
-# Cronometra el inicio del entrenamiento de la red LSTM
 t0_lstm = time.time()
 print("Iniciando entrenamiento del modelo recurrente LSTM (15 épocas)...")
 hist_lstm = train_model_pipeline(model_lstm, opt_lstm, train_loader, val_loader, epochs=15, is_mlp=False)
 time_lstm = time.time() - t0_lstm
 print(f"Entrenamiento LSTM completado en {time_lstm:.2f} segundos.")
 
-# Instancia el modelo GRU y su optimizador Adam
 model_gru = GRUModel(input_dim=feat_dim, hidden_dim=64, num_layers=2, dropout=0.2)
 opt_gru = optim.Adam(model_gru.parameters(), lr=1e-3)
-# Cronometra el inicio del entrenamiento de la red GRU
 t0_gru = time.time()
 print("Iniciando entrenamiento del modelo recurrente GRU (15 épocas)...")
 hist_gru = train_model_pipeline(model_gru, opt_gru, train_loader, val_loader, epochs=15, is_mlp=False)
@@ -884,50 +840,54 @@ Cuando la compuerta de olvido se activa ($f_t \approx 1$), el gradiente fluye de
     # -------------------------------------------------------------
     cells.append(
         create_code_cell(
-            r"""# Define una arquitectura SimpleRNN como referencia empírica del gradiente desvaneciente
-class SimpleRNNModel(nn.Module):
-    def __init__(self, input_dim, hidden_dim=64):
+            r"""class SimpleRNNModel(nn.Module):
+    '''RNN clásica con activación tanh usada como línea base del gradiente desvaneciente.'''
+
+    def __init__(self, input_dim: int, hidden_dim: int = 64):
         super().__init__()
-        # Define una red RNN clásica con función de activación tangente hiperbólica
         self.rnn = nn.RNN(input_size=input_dim, hidden_size=hidden_dim, num_layers=2, nonlinearity="tanh", batch_first=True)
         self.head_rul = nn.Linear(hidden_dim, 1)
         self.head_cls = nn.Linear(hidden_dim, 3)
-    def forward(self, x):
+
+    def forward(self, x: torch.Tensor):
+        '''Retorna (rul_pred, cls_logits, secuencia_estados_ocultos [B, 30, Hidden]).'''
         out, _ = self.rnn(x)
         return self.head_rul(out[:, -1, :]), self.head_cls(out[:, -1, :]), out
 
-# Instancia un modelo SimpleRNN para la prueba comparativa de BPTT
-model_rnn = SimpleRNNModel(input_dim=feat_dim, hidden_dim=64).to(device)
+def calculate_temporal_gradient_norms(model: nn.Module, sample_batch) -> np.ndarray:
+    '''Calcula la norma L2 del gradiente ||dL/dh_t|| para cada paso t en [1, 30] mediante BPTT.
 
-# Función para extraer la norma del gradiente ||dL/dh_t|| para cada t en [1, 30]
-def calculate_temporal_gradient_norms(model, sample_batch):
+    Args:
+        model: Modelo recurrente que retorna estados ocultos por paso temporal.
+        sample_batch: Tupla (x_b, y_rul_b, y_cls_b) tomada de un DataLoader.
+
+    Returns:
+        Arreglo NumPy de forma [30] con la norma promedio de gradiente por paso temporal.
+    '''
     model.eval()
     model.zero_grad()
     x_b, y_rul_b, y_cls_b = sample_batch
-    x_b, y_rul_b, y_cls_b = x_b.to(device).clone().detach().requires_grad_(True), y_rul_b.to(device), y_cls_b.to(device)
-    # Obtiene la secuencia completa de estados ocultos tridimensionales
+    x_b = x_b.to(device).clone().detach().requires_grad_(True)
+    y_rul_b, y_cls_b = y_rul_b.to(device), y_cls_b.to(device)
+
     rul_pred, cls_logits, h_seq = model(x_b) if isinstance(model, SimpleRNNModel) else model(x_b, return_all_hidden=True)
-    # Retiene los gradientes intermedios del tensor de estados ocultos
     h_seq.retain_grad()
-    # Calcula la pérdida combinada balanceada en el paso final
+
     cls_w = torch.tensor([1.0, 2.0, 3.0], dtype=torch.float32, device=device)
     loss = nn.MSELoss()(rul_pred, y_rul_b) + 30.0 * nn.CrossEntropyLoss(weight=cls_w)(cls_logits, y_cls_b)
-    # Ejecuta el pase hacia atrás BPTT
     loss.backward()
-    # Extrae el tensor de gradientes [Batch, 30, Hidden]
+
     grads = h_seq.grad.detach()
-    # Calcula la norma L2 por paso temporal promediada sobre las muestras del lote
     return torch.norm(grads, p=2, dim=2).mean(dim=0).cpu().numpy()
 
-# Obtiene un lote de validación representativo de 64 muestras
+# Cálculo comparativo de normas de gradiente en SimpleRNN, LSTM y GRU sobre un lote de validación
+model_rnn = SimpleRNNModel(input_dim=feat_dim, hidden_dim=64).to(device)
 eval_batch = next(iter(val_loader))
 
-# Calcula las normas de gradientes a través de los 30 pasos temporales para SimpleRNN, LSTM y GRU
 norms_rnn = calculate_temporal_gradient_norms(model_rnn, eval_batch)
 norms_lstm = calculate_temporal_gradient_norms(model_lstm, eval_batch)
 norms_gru = calculate_temporal_gradient_norms(model_gru, eval_batch)
 
-# Imprime confirmación de cálculo de gradientes
 print("Normas de gradiente calculadas paso a paso con éxito.")"""
         )
     )
@@ -974,11 +934,18 @@ Para superar el estándar de evaluación y alcanzar la máxima calificación, im
     # -------------------------------------------------------------
     cells.append(
         create_code_cell(
-            r"""# Define la arquitectura Convolucional 1D Temporal Causal
-class Conv1DModel(nn.Module):
-    def __init__(self, input_dim, num_filters=64, kernel_size=3, dropout=0.2):
+            r"""class Conv1DModel(nn.Module):
+    '''Red Convolucional 1D temporal dilatada con Global Average Pooling y salida Dual-Head.
+
+    Args:
+        input_dim: Canales de entrada por ciclo (46 features).
+        num_filters: Número de filtros de la primera convolución.
+        kernel_size: Tamaño de ventana del filtro temporal.
+        dropout: Tasa de Dropout entre bloques convolucionales.
+    '''
+
+    def __init__(self, input_dim: int, num_filters: int = 64, kernel_size: int = 3, dropout: float = 0.2):
         super().__init__()
-        # Conv1D espera entrada [Batch, Channels=46, Length=30]
         self.conv1 = nn.Conv1d(input_dim, num_filters, kernel_size=kernel_size, padding=kernel_size // 2)
         self.bn1 = nn.BatchNorm1d(num_filters)
         self.relu1 = nn.ReLU()
@@ -990,16 +957,27 @@ class Conv1DModel(nn.Module):
         self.pool = nn.AdaptiveAvgPool1d(1)
         self.head_rul = nn.Linear(num_filters * 2, 1)
         self.head_cls = nn.Linear(num_filters * 2, 3)
-    def forward(self, x):
+
+    def forward(self, x: torch.Tensor):
+        '''Convierte [B, 30, 46] a [B, 46, 30] para Conv1D y retorna (rul_pred, cls_logits).'''
         x = x.permute(0, 2, 1)
         h1 = self.drop1(self.relu1(self.bn1(self.conv1(x))))
         h2 = self.drop2(self.relu2(self.bn2(self.conv2(h1))))
         pooled = self.pool(h2).squeeze(-1)
         return self.head_rul(pooled), self.head_cls(pooled)
 
-# Define la arquitectura Mini-Transformer con Autoatención Multi-Head
 class MiniTransformerModel(nn.Module):
-    def __init__(self, input_dim, d_model=64, nhead=4, num_layers=2, dropout=0.2):
+    '''Encoder Transformer con autoatención Multi-Head sobre secuencias de 30 ciclos.
+
+    Args:
+        input_dim: Número de variables de entrada por ciclo (46).
+        d_model: Dimensión proyectada del espacio latente de atención.
+        nhead: Número de cabezas de atención paralelas.
+        num_layers: Bloques TransformerEncoderLayer apilados.
+        dropout: Tasa de Dropout.
+    '''
+
+    def __init__(self, input_dim: int, d_model: int = 64, nhead: int = 4, num_layers: int = 2, dropout: float = 0.2):
         super().__init__()
         self.proj = nn.Linear(input_dim, d_model)
         layer = nn.TransformerEncoderLayer(d_model=d_model, nhead=nhead, dim_feedforward=128, dropout=dropout, batch_first=True)
@@ -1007,13 +985,14 @@ class MiniTransformerModel(nn.Module):
         self.drop = nn.Dropout(dropout)
         self.head_rul = nn.Linear(d_model, 1)
         self.head_cls = nn.Linear(d_model, 3)
-    def forward(self, x):
-        p = self.proj(x)
-        enc = self.encoder(p)
+
+    def forward(self, x: torch.Tensor):
+        '''Proyecta [B, 30, 46] a d_model, aplica autoatención y retorna (rul_pred, cls_logits).'''
+        enc = self.encoder(self.proj(x))
         last = self.drop(enc[:, -1, :])
         return self.head_rul(last), self.head_cls(last)
 
-# Entrena el modelo Conv1D Temporal
+# Entrenamiento de las dos arquitecturas opcionales (Conv1D y Mini-Transformer)
 print("Entrenando Red Convolucional 1D Temporal (15 épocas)...")
 model_conv1d = Conv1DModel(input_dim=feat_dim).to(device)
 opt_conv1d = optim.Adam(model_conv1d.parameters(), lr=1e-3)
@@ -1021,7 +1000,6 @@ t0_conv = time.time()
 hist_conv1d = train_model_pipeline(model_conv1d, opt_conv1d, train_loader, val_loader, epochs=15)
 time_conv1d = time.time() - t0_conv
 
-# Entrena el modelo Mini-Transformer con Autoatención
 print("Entrenando Mini-Transformer con Autoatención (15 épocas)...")
 model_trans = MiniTransformerModel(input_dim=feat_dim).to(device)
 opt_trans = optim.Adam(model_trans.parameters(), lr=1e-3)
@@ -1051,45 +1029,58 @@ Se evalúan los modelos sobre el archivo de prueba ciego oficial (`test_FD001.tx
     # -------------------------------------------------------------
     cells.append(
         create_code_cell(
-            r"""# Define la función de evaluación integral sobre el conjunto de prueba
-def evaluate_model_on_test(model, test_loader):
+            r"""def evaluate_model_on_test(model: nn.Module, test_loader: DataLoader) -> dict:
+    '''Evalúa un modelo entrenado sobre test_FD001 y calcula métricas de regresión y clasificación.
+
+    Args:
+        model: Modelo PyTorch entrenado en modo Dual-Head.
+        test_loader: DataLoader con las 100 muestras finales de test_FD001.
+
+    Returns:
+        Diccionario con rmse, mae, acc, f1_macro, nasa_score, cm, preds_rul, preds_cls, probs_cls y ground truth.
+    '''
     model.eval()
     model.to(device)
     y_true_rul, y_pred_rul = [], []
     y_true_cls, y_pred_cls, y_probs_cls = [], [], []
+
     with torch.no_grad():
         for x_t, y_r, y_c in test_loader:
-            x_t = x_t.to(device)
-            p_rul, p_cls = model(x_t)
+            p_rul, p_cls = model(x_t.to(device))
             probs = torch.softmax(p_cls, dim=1)
             y_true_rul.extend(y_r.numpy().flatten())
             y_pred_rul.extend(p_rul.cpu().numpy().flatten())
             y_true_cls.extend(y_c.numpy().flatten())
             y_pred_cls.extend(torch.argmax(probs, dim=1).cpu().numpy().flatten())
             y_probs_cls.append(probs.cpu().numpy())
-    y_true_rul = np.array(y_true_rul)
-    y_pred_rul = np.array(y_pred_rul)
-    y_true_cls = np.array(y_true_cls)
-    y_pred_cls = np.array(y_pred_cls)
-    y_probs_cls = np.vstack(y_probs_cls)
-    rmse = np.sqrt(mean_squared_error(y_true_rul, y_pred_rul))
-    mae = mean_absolute_error(y_true_rul, y_pred_rul)
-    acc = accuracy_score(y_true_cls, y_pred_cls)
-    f1_m = f1_score(y_true_cls, y_pred_cls, average="macro", zero_division=0)
-    # Cálculo del NASA PHM Asymmetric Score
-    diff = y_pred_rul - y_true_rul
-    nasa_score = np.sum(np.where(diff < 0, np.exp(-diff/13.0) - 1.0, np.exp(diff/10.0) - 1.0))
-    cm = confusion_matrix(y_true_cls, y_pred_cls, labels=[0, 1, 2])
-    return {"rmse": rmse, "mae": mae, "acc": acc, "f1_macro": f1_m, "nasa_score": nasa_score, "cm": cm, "preds_rul": y_pred_rul, "preds_cls": y_pred_cls, "probs_cls": y_probs_cls, "y_true_rul": y_true_rul, "y_true_cls": y_true_cls}
 
-# Evalúa cada uno de los modelos desarrollados en el conjunto de prueba
+    y_true_rul, y_pred_rul = np.array(y_true_rul), np.array(y_pred_rul)
+    y_true_cls, y_pred_cls = np.array(y_true_cls), np.array(y_pred_cls)
+    y_probs_cls = np.vstack(y_probs_cls)
+
+    diff = y_pred_rul - y_true_rul
+    return {
+        "rmse": np.sqrt(mean_squared_error(y_true_rul, y_pred_rul)),
+        "mae": mean_absolute_error(y_true_rul, y_pred_rul),
+        "acc": accuracy_score(y_true_cls, y_pred_cls),
+        "f1_macro": f1_score(y_true_cls, y_pred_cls, average="macro", zero_division=0),
+        "nasa_score": np.sum(np.where(diff < 0, np.exp(-diff / 13.0) - 1.0, np.exp(diff / 10.0) - 1.0)),
+        "cm": confusion_matrix(y_true_cls, y_pred_cls, labels=[0, 1, 2]),
+        "preds_rul": y_pred_rul,
+        "preds_cls": y_pred_cls,
+        "probs_cls": y_probs_cls,
+        "y_true_rul": y_true_rul,
+        "y_true_cls": y_true_cls,
+    }
+
+# Evaluación individual de los 5 modelos sobre los 100 motores oficiales de prueba
 eval_mlp = evaluate_model_on_test(mlp_adam, test_loader)
 eval_lstm = evaluate_model_on_test(model_lstm, test_loader)
 eval_gru = evaluate_model_on_test(model_gru, test_loader)
 eval_conv = evaluate_model_on_test(model_conv1d, test_loader)
 eval_trans = evaluate_model_on_test(model_trans, test_loader)
 
-# Evalúa el ensamble ponderado ganador (0.5*LSTM + 0.3*GRU + 0.2*MiniTransformer)
+# Evaluación del ensamble ponderado (0.5*LSTM + 0.3*GRU + 0.2*MiniTransformer)
 ens_rul = 0.5 * eval_lstm["preds_rul"] + 0.3 * eval_gru["preds_rul"] + 0.2 * eval_trans["preds_rul"]
 ens_probs = 0.5 * eval_lstm["probs_cls"] + 0.3 * eval_gru["probs_cls"] + 0.2 * eval_trans["probs_cls"]
 ens_cls = np.argmax(ens_probs, axis=1)
@@ -1099,10 +1090,9 @@ eval_ensemble = {
     "mae": mean_absolute_error(eval_lstm["y_true_rul"], ens_rul),
     "acc": accuracy_score(eval_lstm["y_true_cls"], ens_cls),
     "f1_macro": f1_score(eval_lstm["y_true_cls"], ens_cls, average="macro", zero_division=0),
-    "nasa_score": np.sum(np.where(ens_diff < 0, np.exp(-ens_diff/13.0) - 1.0, np.exp(ens_diff/10.0) - 1.0)),
+    "nasa_score": np.sum(np.where(ens_diff < 0, np.exp(-ens_diff / 13.0) - 1.0, np.exp(ens_diff / 10.0) - 1.0)),
 }
 
-# Imprime confirmación de evaluaciones completadas
 print("Evaluación completada sobre los 100 motores de prueba oficiales (incluyendo Ensamble).")"""
         )
     )
@@ -1181,11 +1171,9 @@ Los pesos optimizados del modelo seleccionado se serializan a disco para aliment
     # -------------------------------------------------------------
     cells.append(
         create_code_cell(
-            r"""# Crea el directorio de almacenamiento de modelos serializados si no existe
+            r"""# Exportación del checkpoint del modelo LSTM para inferencia offline
 os.makedirs("../models", exist_ok=True)
-# Serializa el estado de pesos y sesgos del modelo LSTM entrenado a un archivo .pt
 torch.save(model_lstm.state_dict(), "../models/best_lstm_model.pt")
-# Imprime confirmación de exportación para su consumo en el tablero Streamlit
 print("Pesos del modelo óptimo guardados exitosamente en '../models/best_lstm_model.pt'.")"""
         )
     )

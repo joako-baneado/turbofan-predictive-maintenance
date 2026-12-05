@@ -60,7 +60,7 @@ turbofan-predictive-maintenance/
 │   ├── raw/                           # Directorio local de datos crudos (FD001 y FD002)
 │   └── processed/                     # Caches y escaladores ligeros
 │── notebooks/
-│   ├── TF_Mantenimiento_Predictivo_Turbinas_UPC.ipynb  # Notebook maestro Colab (con comentario en CADA línea)
+│   ├── TF_Mantenimiento_Predictivo_Turbinas_UPC.ipynb  # Notebook maestro Colab (documentado por bloques y docstrings)
 │   └── generate_colab_notebook.py     # Script generador automatizado del notebook
 │── src/                               # Módulos Python reutilizables (Clean Code & SOLID)
 │   ├── __init__.py
