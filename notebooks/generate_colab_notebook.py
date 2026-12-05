@@ -164,21 +164,25 @@ Conforme a la rúbrica oficial (*"3 familias de variables construidas con 2 data
 BASE_URL = "https://raw.githubusercontent.com/edwardzjl/CMAPSSData/master/"
 RAW_COLS = ["unit_id", "time_cycles", "setting_1", "setting_2", "setting_3"] + [f"s_{i}" for i in range(1, 22)]
 
-def load_cmapss_file(filename: str) -> pd.DataFrame:
-    '''Descarga y carga un archivo de datos C-MAPSS delimitado por espacios.
+def load_cmapss_file(filename: str, col_names=None) -> pd.DataFrame:
+    '''Carga un archivo C-MAPSS desde disco local si existe o desde GitHub (Colab).
 
     Args:
-        filename: Nombre del archivo en el repositorio remoto (ej. 'train_FD001.txt').
+        filename: Nombre del archivo (ej. 'train_FD001.txt').
+        col_names: Lista de nombres de columnas; por defecto usa RAW_COLS.
 
     Returns:
-        DataFrame de Pandas con las 26 columnas tipadas según RAW_COLS.
+        DataFrame de Pandas con las columnas especificadas.
     '''
-    return pd.read_csv(BASE_URL + filename, sep=r"\s+", header=None, names=RAW_COLS)
+    names = RAW_COLS if col_names is None else col_names
+    local_path = os.path.join("..", "data", "raw", filename)
+    source = local_path if os.path.exists(local_path) else BASE_URL + filename
+    return pd.read_csv(source, sep=r"\s+", header=None, names=names)
 
 # Carga de los dos datasets requeridos (FD001 primario y FD002 secundario multicondición)
 train_fd001 = load_cmapss_file("train_FD001.txt")
 test_fd001 = load_cmapss_file("test_FD001.txt")
-rul_test_fd001 = pd.read_csv(BASE_URL + "RUL_FD001.txt", sep=r"\s+", header=None, names=["RUL_true"])
+rul_test_fd001 = load_cmapss_file("RUL_FD001.txt", col_names=["RUL_true"])
 train_fd002 = load_cmapss_file("train_FD002.txt")
 
 print(f"Dimensiones de train_FD001: {train_fd001.shape} (100 motores completos)")
